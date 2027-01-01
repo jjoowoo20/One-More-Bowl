@@ -155,7 +155,7 @@ extension _Decor on StallPainter {
     const y = 111.0;
     final happy = fx.t - fx.lastSale < 2.5;
     final wave = math.sin(fx.t * (happy ? 13 : 2.6));
-    const fur = Color(0xFFFFF6E8), shade = Color(0xFFE6D2BC);
+    const fur = Color(0xFFFFF6E8);
     if (day.catRest <= 0 && !day.closing) {
       _glow(
         Offset(x, y - 14),
@@ -163,13 +163,6 @@ extension _Decor on StallPainter {
         Color.fromRGBO(255, 210, 122, .3 + .2 * math.sin(fx.t * 4)),
       );
     }
-    _oval(x, y, 11, 2, _fill(const Color(0x66000000)));
-    final body = Rect.fromCenter(
-      center: const Offset(0, 0) + Offset(x, y - 8),
-      width: 18,
-      height: 18,
-    );
-    _c.drawOval(body, _shade(body, const [fur, shade]));
     // 흔드는 팔
     _c.save();
     _c.translate(x + 7.5, y - 12);
@@ -177,6 +170,22 @@ extension _Decor on StallPainter {
     _round(const Rect.fromLTWH(-2.2, -13, 4.8, 14), 2.4, _fill(fur));
     _oval(.2, -11.8, 3, 2.8, _fill(fur));
     _c.restore();
+    _c.save();
+    _c.translate(x, 0);
+    _sprite('cat', const Rect.fromLTRB(-14, 78, 14, 115), _catBody);
+    _c.restore();
+  }
+
+  void _catBody() {
+    const x = 0.0, y = 111.0;
+    const fur = Color(0xFFFFF6E8), shade = Color(0xFFE6D2BC);
+    _oval(x, y, 11, 2, _fill(const Color(0x66000000)));
+    final body = Rect.fromCenter(
+      center: const Offset(0, 0) + Offset(x, y - 8),
+      width: 18,
+      height: 18,
+    );
+    _c.drawOval(body, _shade(body, const [fur, shade]));
     for (final s in [-1, 1]) {
       _c.drawPath(
         Path()
@@ -729,6 +738,19 @@ extension _Decor on StallPainter {
 
   /// 시작 화면의 큼직한 라멘.
   void _heroBowl(double x, double y) {
+    _c.save();
+    _c.translate(x, y);
+    _sprite(
+      'hero',
+      const Rect.fromLTRB(-94, -94, 94, 94),
+      () => _heroBowlRaw(0, 0),
+    );
+    _c.restore();
+    _steam(x - 14, y - 8, 2.3);
+    _steam(x + 18, y - 10, 1.9);
+  }
+
+  void _heroBowlRaw(double x, double y) {
     _glow(Offset(x, y), 92, const Color(0x66FF9A4A));
     _oval(x, y + 50, 44, 6, _fill(const Color(0x77000000)));
     _round(
@@ -823,8 +845,6 @@ extension _Decor on StallPainter {
         _line(const Color(0xFF7A3B22), 2.3),
       );
     }
-    _steam(x - 14, y - 8, 2.3);
-    _steam(x + 18, y - 10, 1.9);
   }
 
   void _gearIcon(Gear g, Offset at, bool bright) {

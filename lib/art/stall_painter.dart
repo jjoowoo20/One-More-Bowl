@@ -104,9 +104,22 @@ class StallPainter extends CustomPainter {
   late Canvas _c;
   static final Map<(String, double, Color), TextPainter> _texts = {};
 
-  /// 움직이지 않는 배경. 날마다 한 번만 그린다.
-  static ui.Picture? _still, _stillCounter;
-  static (int, int)? _stillKey;
+  /// 한 번 그려 이미지로 구워 둔 그림들. 오래 안 쓴 것부터 버린다.
+  static final Map<Object, ui.Image> _baked = {};
+  static const _bakedMax = 18e6;
+  static double _bakedPixels = 0;
+  static double _bakedAt = 0;
+
+  /// 칸 하나가 실제 픽셀 몇 개인지.
+  static double _dots = 4;
+
+  static void _forgetBaked() {
+    for (final image in _baked.values) {
+      image.dispose();
+    }
+    _baked.clear();
+    _bakedPixels = 0;
+  }
 
   /// 웹은 한글 글꼴을 나중에 받아 오므로, 도착하면 글자를 새로 짜야 한다.
   static void forgetText() {
@@ -114,22 +127,114 @@ class StallPainter extends CustomPainter {
       t.dispose();
     }
     _texts.clear();
-    _still?.dispose();
-    _still = null;
-    _stillCounter?.dispose();
-    _stillCounter = null;
   }
 
-  // ---- 붓
+  static void _drop(Object key) {
+    final old = _baked.remove(key);
+    if (old == null) return;
+    _bakedPixels -= old.width * old.height;
+    old.dispose();
+  }
 
-  void _glow(Offset at, double radius, Color color) => _c.drawCircle(
-    at,
-    radius,
-    Paint()
-      ..shader = RadialGradient(
-        colors: [color, color.withValues(alpha: 0)],
-      ).createShader(Rect.fromCircle(center: at, radius: radius)),
-  );
+  /// 이번 프레임에 더 구워도 되는 손님 그림 수. 나눠 구워야 끊기지 않는다.
+  int _bakesLeft = 1;
+  static int _frame = 0;
+
+  /// 구워 둔 게 있거나 이번에 구울 수 있으면 찍고 true.
+  bool _spriteSoon(
+    Object key,
+    Rect area,
+    void Function() draw, {
+    Offset at = Offset.zero,
+    bool show = true,
+  }) {
+    final had = _baked.containsKey(key);
+    if (!had && _bakesLeft <= 0) return false;
+    if (!had) _bakesLeft--;
+    _c.save();
+    _c.translate(at.dx, at.dy);
+    if (!show) _c.clipRect(Rect.zero);
+    _sheet(key, area, [draw], 0, finest: 5);
+    _c.restore();
+    return true;
+  }
+
+  /// [area] 안에 그리는 [draw]를 처음 한 번만 그리고, 다음부터는 이미지로 찍는다.
+  void _sprite(Object key, Rect area, void Function() draw, {Paint? paint}) =>
+      _sheet(key, area, [draw], 0, paint: paint);
+
+  /// 크기가 같은 장면 여러 개를 한 장에 모아 굽고 [cell]번째만 찍는다.
+  /// 굽는 일은 한 번에 몰아야 덜 끊긴다.
+  void _sheet(
+    Object key,
+    Rect area,
+    List<void Function()> cells,
+    int cell, {
+    double finest = 9,
+    Paint? paint,
+  }) {
+    final dots = math.min(_dots, finest);
+    final w = (area.width * dots).ceilToDouble();
+    final h = (area.height * dots).ceilToDouble();
+    final columns = math.min(cells.length, 5);
+    Offset corner(int i) => Offset(i % columns * w, i ~/ columns * h);
+
+    var image = _baked.remove(key);
+    if (image == null) {
+      final live = _c;
+      final recorder = ui.PictureRecorder();
+      final sheet = _c = Canvas(recorder);
+      for (var i = 0; i < cells.length; i++) {
+        sheet
+          ..save()
+          ..translate(corner(i).dx, corner(i).dy)
+          ..clipRect(Rect.fromLTWH(0, 0, w, h))
+          ..scale(dots)
+          ..translate(-area.left, -area.top);
+        cells[i]();
+        sheet.restore();
+      }
+      final picture = recorder.endRecording();
+      final rows = (cells.length / columns).ceil();
+      image = picture.toImageSync((w * columns).toInt(), (h * rows).toInt());
+      picture.dispose();
+      _c = live;
+      _bakedPixels += image.width * image.height;
+      while (_bakedPixels > _bakedMax && _baked.isNotEmpty) {
+        _drop(_baked.keys.first);
+      }
+    }
+    _baked[key] = image;
+    _c.drawImageRect(
+      image,
+      corner(cell) & Size(area.width * dots, area.height * dots),
+      area,
+      paint ?? (Paint()..filterQuality = FilterQuality.low),
+    );
+  }
+
+  void _glow(Offset at, double radius, Color color) {
+    const unit = Rect.fromLTWH(-8, -8, 16, 16);
+    _c.save();
+    _c.translate(at.dx, at.dy);
+    _c.scale(radius / 8);
+    _sprite(
+      'glow',
+      unit,
+      () => _c.drawCircle(
+        Offset.zero,
+        8,
+        Paint()
+          ..shader = const RadialGradient(
+            colors: [Color(0xFFFFFFFF), Color(0x00FFFFFF)],
+          ).createShader(unit),
+      ),
+      paint: Paint()
+        ..filterQuality = FilterQuality.low
+        ..colorFilter = ColorFilter.mode(color, BlendMode.modulate),
+    );
+    _c.restore();
+  }
 
   void _oval(double x, double y, double rx, double ry, Paint p) => _c.drawOval(
     Rect.fromCenter(center: Offset(x, y), width: rx * 2, height: ry * 2),
@@ -181,24 +286,30 @@ class StallPainter extends CustomPainter {
     canvas.scale(size.width / Stall.width);
     canvas.translate(fx.shake.dx, fx.shake.dy);
 
-    final key = (day.seats.length, day.rules.number);
-    if (_still == null || _stillKey != key) {
-      _still?.dispose();
-      _stillCounter?.dispose();
-      ui.Picture record(void Function() draw) {
-        final recorder = ui.PictureRecorder();
-        _c = Canvas(recorder);
-        draw();
-        return recorder.endRecording();
-      }
-
-      final back = record(_alley), front = record(_counterBase);
-      _still = back;
-      _stillCounter = front;
-      _stillKey = key;
-    }
     _c = canvas;
-    canvas.drawPicture(_still!);
+    _frame++;
+    _bakesLeft = 1;
+    // 화면 크기가 바뀌면 선명하게 다시 굽는다.
+    final ratio =
+        ui.PlatformDispatcher.instance.views.firstOrNull?.devicePixelRatio ?? 1;
+    final dots = (size.width / Stall.width * ratio).clamp(1.0, 9.0);
+    if (dots != _bakedAt) {
+      _forgetBaked();
+      _dots = _bakedAt = dots;
+    }
+    final scene = (day.seats.length, day.rules.number);
+    _sheet(
+      ('alley', scene),
+      const Rect.fromLTWH(0, 0, 320, 116),
+      [_alley],
+      0,
+      finest: 6,
+    );
+    // 간판 글자는 따로. 글꼴이 늦게 와도 배경을 다시 굽지 않는다.
+    if (day.seats.length <= 3) {
+      _text('라', 11, 30, size: 11, align: .5);
+      _text('멘', 11, 46, size: 11, align: .5);
+    }
 
     _bulbs();
     _passersby();
@@ -214,7 +325,11 @@ class StallPainter extends CustomPainter {
       if (c != null) _customer(c, Stall.seatX(i, day.seats.length));
     }
     _runner();
-    canvas.drawPicture(_stillCounter!);
+    _sprite(
+      ('counter', scene),
+      const Rect.fromLTWH(0, 84, 320, 96),
+      _counterBase,
+    );
     if (game.stage != Stage.title) _luckyCat(Stall.catX(day.seats.length));
     _counter();
     _embers();
@@ -247,6 +362,7 @@ class StallPainter extends CustomPainter {
       case Stage.ending:
         _ending();
     }
+    _bakeAhead();
     canvas.restore();
   }
 
@@ -340,8 +456,6 @@ class StallPainter extends CustomPainter {
         _shade(sign, const [Color(0xFFEF6044), Color(0xFFB9301F)]),
       );
       _round(sign.deflate(1.3), 2, _line(const Color(0xAAFFE3B0), .6));
-      _text('라', 11, 30, size: 11, align: .5);
-      _text('멘', 11, 46, size: 11, align: .5);
     }
     // 등불
     for (final x in [111.0, 209.0]) {
@@ -408,15 +522,8 @@ class StallPainter extends CustomPainter {
     return 1 - math.pow(1 - k, 3).toDouble();
   }
 
-  void _bubble(Customer c, double x) {
-    const w = 73.0, top = 15.0, h = 32.0;
-    final r = Rect.fromLTWH(x - w / 2, top, w, h);
-    final pop = _presence(c);
-    if (pop <= .02) return;
-    _c.save();
-    _c.translate(x, 56);
-    _c.scale(pop);
-    _c.translate(-x, -56);
+  void _bubbleFrame(Rect r) {
+    final x = r.center.dx;
     final shape = Path()
       ..addRRect(RRect.fromRectAndRadius(r, const Radius.circular(7)))
       ..moveTo(x - 4, r.bottom - .5)
@@ -429,6 +536,25 @@ class StallPainter extends CustomPainter {
     );
     _c.drawPath(shape, _shade(r, const [Color(0xFFFFFBF0), Color(0xFFFFEBCB)]));
     _round(r.deflate(1.4), 5.8, _line(const Color(0x55C98D4E), .6));
+  }
+
+  void _bubble(Customer c, double x) {
+    const w = 73.0, top = 15.0, h = 32.0;
+    final r = Rect.fromLTWH(x - w / 2, top, w, h);
+    final pop = _presence(c);
+    if (pop <= .02) return;
+    _c.save();
+    _c.translate(x, 56);
+    _c.scale(pop);
+    _c.translate(-x, -56);
+    _c.save();
+    _c.translate(x, 0);
+    _sprite(
+      'bubble',
+      const Rect.fromLTRB(-w / 2 - 2, top - 2, w / 2 + 2, top + h + 9),
+      () => _bubbleFrame(const Rect.fromLTWH(-w / 2, top, w, h)),
+    );
+    _c.restore();
 
     final receipt = c.receipt;
     if (c.kind == Kind.rude) _badge('진상', r, const Color(0xFF8E2F6B));
@@ -675,6 +801,13 @@ class StallPainter extends CustomPainter {
   }
 
   void _nest(double x, double y) {
+    _c.save();
+    _c.translate(x, y);
+    _sprite('nest', const Rect.fromLTRB(-11, -8, 11, 9), () => _nestRaw(0, 0));
+    _c.restore();
+  }
+
+  void _nestRaw(double x, double y) {
     _oval(x, y + 2, 9.5, 5.5, _fill(const Color(0x55000000)));
     final r = Rect.fromCenter(center: Offset(x, y), width: 18, height: 12);
     _c.drawOval(r, _shade(r, const [_noodle, _noodleDark]));
@@ -701,6 +834,18 @@ class StallPainter extends CustomPainter {
   ];
 
   void _vessel(double x, double half, double top, double bottom) {
+    final lip = half * .26, tall = bottom - top;
+    _c.save();
+    _c.translate(x, top);
+    _sprite(
+      ('vessel', half, tall),
+      Rect.fromLTRB(-half - 3, -lip - 3, half + 3, tall + lip * 2 + 3),
+      () => _vesselRaw(0, half, 0, tall),
+    );
+    _c.restore();
+  }
+
+  void _vesselRaw(double x, double half, double top, double bottom) {
     final lip = half * .26;
     final r = Rect.fromLTRB(x - half, top, x + half, bottom + lip);
     _oval(x, bottom + lip * .8, half + 1, lip, _fill(const Color(0x66000000)));
@@ -1061,16 +1206,21 @@ class StallPainter extends CustomPainter {
       _c.drawRect(r, _shade(r, _soupColors(b.soup)));
     }
     if (b.cooked != null) {
-      final top = b.portions > 1 ? 4.5 : 8.0;
-      for (var row = top; row < depth; row += 1.5) {
-        final n = (row * 2).round();
-        final path = Path()..moveTo(x - 20, y + row);
-        for (var i = 0; i < 5; i++) {
-          final up = (i + n).isEven ? -1.6 : 1.6;
-          path.relativeQuadraticBezierTo(4, up, 8, 0);
+      _c.save();
+      _c.translate(x, y);
+      _sprite(('noodles', b.portions), const Rect.fromLTRB(-24, 0, 24, 24), () {
+        final top = b.portions > 1 ? 4.5 : 8.0;
+        for (var row = top; row < depth; row += 1.5) {
+          final n = (row * 2).round();
+          final path = Path()..moveTo(-20, row);
+          for (var i = 0; i < 5; i++) {
+            final up = (i + n).isEven ? -1.6 : 1.6;
+            path.relativeQuadraticBezierTo(4, up, 8, 0);
+          }
+          _c.drawPath(path, _line(n % 4 < 2 ? _noodle : _noodleDark, 1.25));
         }
-        _c.drawPath(path, _line(n % 4 < 2 ? _noodle : _noodleDark, 1.25));
-      }
+      });
+      _c.restore();
     }
     if (b.broth > 0) {
       _c.drawLine(

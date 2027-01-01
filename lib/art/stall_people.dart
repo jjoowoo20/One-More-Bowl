@@ -1,5 +1,8 @@
 part of 'stall_painter.dart';
 
+/// 따로 구워 두는 손님의 부분과 표정.
+enum _Look { rear, body, calm, blink, angry, meh, mehWide, yum, yumWide }
+
 /// 손님 그림. 빛은 오른쪽 위 등불에서 온다.
 extension _People on StallPainter {
   static const _rim = Color(0x66FFD09A);
@@ -743,7 +746,6 @@ extension _People on StallPainter {
     double tilt = 0,
   }) {
     const lash = Color(0xFF3B2233);
-    final look = ((hand.at.dx - 160) / 160).clamp(-1.0, 1.0) * .45;
     _c.save();
     _c.translate(s * 5.7, 79.3);
     _c.scale(s.toDouble(), 1);
@@ -777,7 +779,7 @@ extension _People on StallPainter {
     _c.drawPath(eye, _fill(const Color(0xFFFFFDFF)));
     _c.save();
     _c.clipPath(eye);
-    final at = Offset(.2 + look * s, .1);
+    const at = Offset(.2, .1);
     final ball = Rect.fromCenter(center: at, width: 5.5, height: 7.4);
     _c.drawOval(ball, _shade(ball, [_deep(iris.$1, .35), iris.$1, iris.$2]));
     _c.drawOval(ball, _line(_deep(iris.$1, .5), .5));
@@ -830,10 +832,15 @@ extension _People on StallPainter {
     _c.restore();
   }
 
-  void _mouth(Customer c, {required bool eating, required bool angry}) {
+  void _mouth(
+    Customer c, {
+    required bool eating,
+    required bool angry,
+    required bool wide,
+  }) {
     const line = Color(0xFF9A4A4C), inside = Color(0xFFB5444F);
     if (eating) {
-      final open = 1 + math.sin(c.ate * 7).abs();
+      final open = wide ? 1.9 : 1.1;
       _oval(0, 85.6, 1.7, open, _fill(inside));
       _oval(
         0,
@@ -920,8 +927,154 @@ extension _People on StallPainter {
   }
 
   void _customer(Customer c, double x, {bool running = false}) {
+    final n = c.look;
+    final rude = c.kind == Kind.rude, drunk = c.kind == Kind.drunk;
+    final eating = c.receipt != null && !running;
+    final happy = eating && c.receipt!.faults.isEmpty;
+    final angry = !eating && !running && (rude || c.patienceLeft < .3);
+    final blink = !eating && !angry && (fx.t + n * 1.37) % 3.8 < .12;
+    final wide = eating && math.sin(c.ate * 7).abs() > .5;
+    final sway = eating
+        ? math.sin(c.ate * 7) * .8
+        : math.sin(fx.t * (drunk ? 2.6 : 1.6) + n) * (drunk ? 2.2 : .4);
+    final half = rude ? 22.0 : const [18.5, 20.0, 19.0][n % 3];
+
+    // 아래에서 쑥 올라와 앉고, 다 먹으면 내려간다.
+    final rise = running ? 1.0 : StallPainter._presence(c);
+    _c.save();
+    _c.translate(0, (1 - rise) * 56);
+    if (running) _c.translate(0, -math.sin(fx.t * 17).abs() * 7);
+    _c.save();
+    _c.translate(x, 0);
+    _c.drawPath(
+      StallPainter._shoulders(0, 93, half, 124),
+      _line(const Color(0xFFFFFFFF), 3.4),
+    );
+
+    // 다 구워질 때까지 한두 프레임은 아직 안 보인다.
+    final ready =
+        _part(c, _Look.rear, Offset(0, sway)) &&
+        _part(c, _Look.body, Offset(0, math.sin(fx.t * 2 + n) * .4));
+    final mood = eating
+        ? happy
+              ? (wide ? _Look.yumWide : _Look.yum)
+              : (wide ? _Look.mehWide : _Look.meh)
+        : angry
+        ? _Look.angry
+        : blink
+        ? _Look.blink
+        : _Look.calm;
+    if (ready && !_part(c, mood, Offset(0, sway))) {
+      // 새 표정이 아직이면 이미 구운 표정으로 잠깐 버틴다.
+      for (final other in const [
+        _Look.calm,
+        _Look.yum,
+        _Look.meh,
+        _Look.angry,
+      ]) {
+        if (_baked(c, other) && _part(c, other, Offset(0, sway))) break;
+      }
+    }
+    if (drunk) {
+      for (var i = 0; i < 3; i++) {
+        final k = (fx.t * .5 + i / 3) % 1;
+        _c.drawCircle(
+          Offset(19 + math.sin(fx.t * 3 + i) * 2, 75 - k * 15),
+          1 + k * 1.5,
+          _line(Color.fromRGBO(255, 190, 210, 1 - k), .8),
+        );
+      }
+    }
+    _c.restore();
+
+    if (eating) {
+      // 먹는 손은 여섯 장면을 돌려 쓴다.
+      final phase = (c.ate * 7 / (math.pi * 2) * 6).floor() % 6;
+      _c.save();
+      _c.translate(x, 2);
+      _sheet(
+        ('eat', (n * 2 + 1) % 3, c.order.soup),
+        const Rect.fromLTRB(-20, 80, 24, 116),
+        [
+          for (var i = 0; i < 6; i++)
+            () => _eating(c, 0, _skins[(n * 2 + 1) % 3], i),
+        ],
+        phase,
+        finest: 5,
+      );
+      _c.restore();
+      _steam(x, 99);
+    }
+    _c.restore();
+  }
+
+  static Object _partKey(Customer c, _Look look) =>
+      (look, c.kind, c.look, c.group != null);
+
+  static bool _baked(Customer c, _Look look) =>
+      StallPainter._baked.containsKey(_partKey(c, look));
+
+  /// 손님의 한 부분을 찍는다. 이번 프레임에 못 구우면 false.
+  bool _part(Customer c, _Look look, Offset at, {bool show = true}) =>
+      _spriteSoon(
+        _partKey(c, look),
+        look == _Look.rear || look == _Look.body
+            ? const Rect.fromLTRB(-29, 43, 29, 118)
+            : const Rect.fromLTRB(-25, 43, 25, 100),
+        () {
+          switch (look) {
+            case _Look.rear:
+              _rear(c);
+            case _Look.body:
+              final half = c.kind == Kind.rude
+                  ? 22.0
+                  : const [18.5, 20.0, 19.0][c.look % 3];
+              _c.translate(0, 2);
+              _body(c, half, _skins[(c.look * 2 + 1) % 3]);
+            default:
+              _head(
+                c,
+                eating: look.index >= _Look.meh.index,
+                happy: look == _Look.yum || look == _Look.yumWide,
+                angry: look == _Look.angry,
+                blink: look == _Look.blink,
+                wide: look == _Look.mehWide || look == _Look.yumWide,
+              );
+          }
+        },
+        at: at,
+        show: show,
+      );
+
+  /// 한가한 프레임에 곧 쓸 표정을 미리 굽는다.
+  void _bakeAhead() {
+    if (_bakesLeft <= 0 || StallPainter._frame % 6 != 0) return;
+    for (final c in day.seats.nonNulls) {
+      for (final look in [
+        if (c.receipt == null) ...[
+          _Look.blink,
+          if (c.patienceLeft < .6) _Look.angry,
+        ],
+      ]) {
+        if (_baked(c, look)) continue;
+        _part(c, look, Offset.zero, show: false);
+        return;
+      }
+    }
+  }
+
+  /// 손님 머리를 그리는 데 쓰는 것들.
+  ({
+    Color skin,
+    (Color, Color, Color) hair,
+    (Color, Color) iris,
+    int cut,
+    int back,
+    bool beast,
+  })
+  _styleOf(Customer c) {
     final rude = c.kind == Kind.rude, student = c.kind == Kind.student;
-    final grandpa = c.kind == Kind.grandpa, drunk = c.kind == Kind.drunk;
+    final grandpa = c.kind == Kind.grandpa;
     final n = c.look;
     final skin = _skins[(n * 2 + 1) % 3];
     final hair = rude
@@ -939,22 +1092,20 @@ extension _People on StallPainter {
     final back = cut == 3 || grandpa ? 3 : (n ~/ 2 + (student ? 1 : 0)) % 3;
     final beast = !rude && !grandpa && (n % 5 == 1 || n % 5 == 2);
 
-    final eating = c.receipt != null && !running;
-    final happy = eating && c.receipt!.faults.isEmpty;
-    final angry = !eating && !running && (rude || c.patienceLeft < .3);
-    final sway = eating
-        ? math.sin(c.ate * 7) * .8
-        : math.sin(fx.t * (drunk ? 2.6 : 1.6) + n) * (drunk ? 2.2 : .4);
-    final half = rude ? 22.0 : const [18.5, 20.0, 19.0][n % 3];
+    return (
+      skin: skin,
+      hair: hair,
+      iris: iris,
+      cut: cut,
+      back: back,
+      beast: beast,
+    );
+  }
 
-    // 아래에서 쑥 올라와 앉고, 다 먹으면 내려간다.
-    final rise = running ? 1.0 : StallPainter._presence(c);
-    _c.save();
-    _c.translate(0, (1 - rise) * 56);
-    if (running) _c.translate(0, -math.sin(fx.t * 17).abs() * 7);
-    _c.save();
-    _c.translate(x, 0);
-
+  /// 흰 테두리와 뒷머리.
+  void _rear(Customer c) {
+    final (:hair, :cut, :back, :beast, skin: _, iris: _) = _styleOf(c);
+    final n = c.look, grandpa = c.kind == Kind.grandpa;
     final bangs = _bangs(cut), rear = _backHair(back), face = _facePath();
     final ears = beast ? _beastEars(n % 5 == 2) : null;
     final locks = [
@@ -962,25 +1113,34 @@ extension _People on StallPainter {
         for (final s in [-1, 1]) _sideLock(s, back == 3 ? 4 : 11),
     ];
 
-    // 스티커처럼 흰 테두리를 먼저 두른다.
     final white = _line(const Color(0xFFFFFFFF), 3.4);
-    _c.drawPath(StallPainter._shoulders(0, 93, half, 124), white);
-    _c.save();
-    _c.translate(0, sway);
     _headSpace(0);
     for (final p in [rear, bangs, face, ?ears, ...locks]) {
       _c.drawPath(p, white);
     }
     _lock(rear, hair, deep: .22);
-    _c.restore();
+  }
+
+  void _head(
+    Customer c, {
+    required bool eating,
+    required bool happy,
+    required bool angry,
+    required bool blink,
+    required bool wide,
+  }) {
+    final (:skin, :hair, :iris, :cut, :back, :beast) = _styleOf(c);
+    final n = c.look;
+    final rude = c.kind == Kind.rude, grandpa = c.kind == Kind.grandpa;
+    final drunk = c.kind == Kind.drunk;
+    final bangs = _bangs(cut), face = _facePath();
+    final ears = beast ? _beastEars(n % 5 == 2) : null;
+    final locks = [
+      if (cut != 3 && !grandpa)
+        for (final s in [-1, 1]) _sideLock(s, back == 3 ? 4 : 11),
+    ];
 
     _c.save();
-    _c.translate(0, 2 + math.sin(fx.t * 2 + n) * .4);
-    _body(c, half, skin);
-    _c.restore();
-
-    _c.save();
-    _c.translate(0, sway);
     _headSpace(0);
     if (cut == 3 || grandpa) {
       for (final s in [-1, 1]) {
@@ -1023,9 +1183,8 @@ extension _People on StallPainter {
       const Offset(-.3, 83.3),
       _line(const Color(0xFFD08A78), .7),
     );
-    _mouth(c, eating: eating, angry: angry);
+    _mouth(c, eating: eating, angry: angry, wide: wide);
 
-    final blink = (fx.t + n * 1.37) % 3.8 < .12;
     final wink = !angry && !eating && n % 6 == 4;
     for (final s in [-1, 1]) {
       _anEye(
@@ -1085,21 +1244,10 @@ extension _People on StallPainter {
     _trinkets(c, hair, cut: cut, back: back, beast: beast);
     if (angry && !rude) _vein();
     _c.restore();
-    _c.restore();
-
     if (c.group != null) {
-      _c.save();
-      _headSpace(x);
-      _headband(x, sway);
-      _c.restore();
+      _headSpace(0);
+      _headband(0, 0);
     }
-    if (eating) {
-      _c.save();
-      _c.translate(0, 2);
-      _eating(c, x, skin);
-      _c.restore();
-    }
-    _c.restore();
   }
 
   /// 손님마다 다른 장신구.
@@ -1204,14 +1352,6 @@ extension _People on StallPainter {
           ..close();
         _c.drawPath(tail, _fill(_red));
         _c.drawPath(tail, _line(const Color(0xFF8E2A22), .6));
-        for (var i = 0; i < 3; i++) {
-          final k = (fx.t * .5 + i / 3) % 1;
-          _c.drawCircle(
-            Offset(17 + math.sin(fx.t * 3 + i) * 2, 74 - k * 15),
-            1 + k * 1.5,
-            _line(Color.fromRGBO(255, 190, 210, 1 - k), .8),
-          );
-        }
         return;
       case Kind.office || Kind.student:
         break;
@@ -1269,15 +1409,15 @@ extension _People on StallPainter {
 
   // ---- 먹는 모습
 
-  void _eating(Customer c, double x, Color skin) {
-    final lift = math.sin(c.ate * 7) * 2;
+  void _eating(Customer c, double x, Color skin, int phase) {
+    final lift = math.sin((phase + .5) / 6 * math.pi * 2) * 2;
     _c.save();
     _c.translate(x, 0);
     // 젓가락에서 입으로 이어지는 면
     for (var i = 0; i < 4; i++) {
       _c.drawPath(
         Path()
-          ..moveTo(-1.5 + i, 85.5 + c.ate % .3)
+          ..moveTo(-1.5 + i, 85.5)
           ..quadraticBezierTo(-3 + i * 1.6 + lift * .4, 92, 1 + i * 1.5, 100),
         _line(i.isEven ? _noodle : _noodleDark, 1),
       );
@@ -1350,6 +1490,5 @@ extension _People on StallPainter {
       );
     }
     _c.restore();
-    _steam(x, 97);
   }
 }
