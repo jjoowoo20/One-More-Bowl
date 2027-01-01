@@ -111,16 +111,16 @@ void main() {
     g.buy(Gear.pot);
     g.toTitle();
     g.openChallenge();
-    g.startSnack(Food.takoyaki);
-    g.snack!
-      ..money = 77000
-      ..hearts = 0;
-    g.tick(.1);
-    expect((g.stage, g.newRecord), (Stage.challengeOver, true));
+    g.startFight(Food.takoyaki);
+    g.fight!.hp = 0;
+    while (g.stage == Stage.challenge) {
+      g.tick(.1);
+    }
+    expect((g.stage, g.nextLevel(Food.takoyaki)), (Stage.challengeOver, 2));
 
     final again = Campaign(slot: slot);
     await again.load();
-    expect(again.best, {Food.takoyaki: 77000});
+    expect(again.cleared, {Food.takoyaki: 1});
     expect(again.canResume, true);
     again.resume();
     expect((again.stage, again.number), (Stage.night, 1));
@@ -137,11 +137,41 @@ void main() {
       ..nextDay()
       ..toTitle()
       ..openChallenge()
-      ..startSnack(Food.friedRice)
+      ..startFight(Food.friedRice)
       ..toTitle();
     expect((g.number, g.canResume, g.day.rules.number), (2, true, 2));
     g.resume();
     expect((g.stage, g.day.money), (Stage.day, 0));
+  });
+
+  test('하다가 메인으로 나갈 수 있다. 묻는 동안 시간은 멈춘다', () async {
+    final slot = MemorySlot();
+    final g = Campaign(slot: slot)..newGame();
+    finishDay(g, first);
+    g.nextDay();
+    for (var i = 0; i < 50; i++) {
+      g.tick(.1);
+    }
+    final time = g.day.time;
+    g.askLeave();
+    g.tick(5);
+    expect((g.leaving, g.day.time), (true, time));
+    g.stay();
+    g.tick(.1);
+    expect(g.day.time, greaterThan(time));
+    g
+      ..askLeave()
+      ..toTitle();
+    expect((g.stage, g.leaving, g.canResume), (Stage.title, false, true));
+    g.resume();
+    expect((g.stage, g.number, g.day.time), (Stage.day, 2, 0));
+
+    // 새로 시작했다 그만두면 전에 저장한 챕터로 돌아간다.
+    g
+      ..newGame()
+      ..toTitle();
+    await pumpEventQueue();
+    expect((g.canResume, g.number), (true, 2));
   });
 
   test('저장이 깨져 있으면 처음부터', () async {

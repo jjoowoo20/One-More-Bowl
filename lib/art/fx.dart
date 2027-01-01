@@ -146,9 +146,9 @@ class Fx {
     }
     words.removeWhere((w) => w.age >= w.life);
 
-    final snack = game.stage == Stage.challenge ? game.snack : null;
+    final fight = game.stage == Stage.challenge ? game.fight : null;
     final day = game.day;
-    final target = (game.snack?.money ?? day.money).toDouble();
+    final target = day.money.toDouble();
     shown = target < shown || target - shown < 60
         ? target
         : shown + (target - shown) * math.min(1, dt * 5);
@@ -185,9 +185,9 @@ class Fx {
     }
     sound.loop(
       'pour',
-      snack?.pouring ?? open && day.pouring && day.bowl.broth < 1,
+      fight?.pouring ?? open && day.pouring && day.bowl.broth < 1,
     );
-    if (snack != null) _watchSnack(snack);
+    if (fight != null) _watchFight(fight, dt);
     sound.loop('rain', open && day.rules.rainy);
     sound.loop('music', game.stage != Stage.title);
 
@@ -496,7 +496,28 @@ class Fx {
     Item.bonito: Color(0xFFEFB093),
   };
 
-  void _watchSnack(SnackDay s) {
+  double _hitAt = -100, _rageAt = -100;
+
+  /// 보스가 맛있어서 출렁이는 정도와, 화나서 덮치는 정도.
+  double get bossHit {
+    final s = t - _hitAt;
+    return s < 0 || s > 1.2 ? 0 : math.sin(s * 15) * math.exp(-s * 3.2);
+  }
+
+  double get bossRage {
+    final s = (t - _rageAt) / .55;
+    return s < 0 || s > 1 ? 0 : math.sin(s * math.pi);
+  }
+
+  /// HP가 깎인 만큼 밝은 자국이 천천히 따라온다.
+  double shownHp = 0;
+
+  void _watchFight(BossFight s, double dt) {
+    final gap = shownHp - s.hp;
+    shownHp = gap < 0 || gap < 2
+        ? s.hp.toDouble()
+        : shownHp - gap * math.min(1, dt * 2.6);
+    final boss = Stall.boss.center;
     const gold = Color(0xFFFFD27A), red = Color(0xFFFF6A50);
     const fire = Offset(160, 140);
     for (final p in s.pops) {
@@ -505,10 +526,7 @@ class Fx {
       switch (p.kind) {
         case PopKind.add:
           final i = p.item!;
-          final left = s.food.left.indexOf(i);
-          final from = left >= 0
-              ? Stall.snackLeft(left).center
-              : Stall.snackRight(s.food.right.indexOf(i)).center;
+          final from = Stall.snackItem(s.food, i).center;
           for (var n = 0; n < 24; n++) {
             sparks.add(
               Spark(
@@ -542,18 +560,51 @@ class Fx {
         case PopKind.bad:
           _say(p.text, fire - const Offset(0, 28), red, 14);
           _shake = .2;
-        case PopKind.lost:
-          _say('안 먹어!', Offset(Stall.seatX(p.seat!, 3), 80), red, 16);
-          _shake = .4;
-        case PopKind.guest:
-          sound.welcome();
-          _say('이랏샤이마세!', Offset(Stall.seatX(p.seat!, 3), 104), gold, 11);
-        case PopKind.served:
-          final c = s.seats[p.seat!];
-          final receipt = c?.receipt;
-          if (receipt != null) {
-            _served(Offset(Stall.seatX(p.seat!, 3), 78), receipt, s.combo);
+        case PopKind.hit:
+          final great = p.sound == 'perfect';
+          _hitAt = t;
+          _shake = great ? .22 : .08;
+          _say(
+            p.text,
+            boss - const Offset(0, 6),
+            great ? gold : const Color(0xFFD8C8C0),
+            great ? 21 : 14,
+            1.3,
+          );
+          for (var n = 0; n < (great ? 34 : 6); n++) {
+            sparks.add(
+              Spark(
+                n.isEven ? SparkKind.heart : SparkKind.star,
+                boss + Offset(_spread(80), 10 + _spread(30)),
+                Offset(_spread(120), -24 - _random.nextDouble() * 36),
+                1.1,
+                delay: n * .008,
+                color: const Color(0xFFFFDA78),
+              ),
+            );
           }
+        case PopKind.parry:
+          _hitAt = t;
+          _shake = .2;
+          _say(p.text, boss, const Color(0xFF9AD0FF), 17);
+          _splash(boss, const Color(0xFF9AD0FF), 16);
+        case PopKind.taunt:
+          _rageAt = t;
+          _shake = .45;
+          _say(p.text, boss - const Offset(0, 14), red, 19, 1.3);
+        case PopKind.hurt:
+          for (var n = 0; n < 14; n++) {
+            sparks.add(
+              Spark(
+                SparkKind.drop,
+                const Offset(99, 10),
+                Offset(_spread(90), 10 + _random.nextDouble() * 30),
+                .7,
+                color: const Color(0xFFFF5A68),
+              ),
+            );
+          }
+          _say('목숨 -1', const Offset(99, 30), red, 14, 1.3);
       }
     }
     s.pops.clear();

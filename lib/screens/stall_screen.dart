@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 
 import '../art/fx.dart';
 import '../art/layout.dart';
@@ -58,6 +59,7 @@ class _StallScreenState extends State<StallScreen>
     PaintingBinding.instance.systemFonts.addListener(StallPainter.forgetText);
     // 다른 탭이나 창으로 가면 음악도 쉰다.
     _life = AppLifecycleListener(onHide: _fx.sound.hush);
+    HardwareKeyboard.instance.addHandler(_key);
     _ticker = createTicker((now) {
       final dt = (now - _last).inMicroseconds / 1e6;
       _last = now;
@@ -74,10 +76,20 @@ class _StallScreenState extends State<StallScreen>
     PaintingBinding.instance.systemFonts.removeListener(
       StallPainter.forgetText,
     );
+    HardwareKeyboard.instance.removeHandler(_key);
     _life.dispose();
     _ticker.dispose();
     _frame.dispose();
     super.dispose();
+  }
+
+  /// Esc로도 나갈지 묻는 창을 여닫는다.
+  bool _key(KeyEvent e) {
+    if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.escape) {
+      return false;
+    }
+    _game.leaving ? _game.stay() : _game.askLeave();
+    return true;
   }
 
   void _hover(PointerHoverEvent e) => _hand
@@ -93,6 +105,12 @@ class _StallScreenState extends State<StallScreen>
       _fx.sound.muted = !_fx.sound.muted;
       return;
     }
+    if (_game.leaving) {
+      if (Stall.stayButton.contains(at)) _game.stay();
+      if (Stall.leaveButton.contains(at)) _game.toTitle();
+      return;
+    }
+    if (_game.canLeave && Stall.home.contains(at)) return _game.askLeave();
     if (_game.stage == Stage.challenge) return _snackDown(at);
     if (_game.stage != Stage.day) return _menu(at);
     if (_day.finished) return;
@@ -146,7 +164,7 @@ class _StallScreenState extends State<StallScreen>
   // ---- 도전 모드
 
   void _snackDown(Offset at) {
-    final s = _game.snack!;
+    final s = _game.fight!;
     if (Stall.surface.contains(at)) {
       _stroke = at;
       _stroked = false;
@@ -155,6 +173,10 @@ class _StallScreenState extends State<StallScreen>
         Food.okonomiyaki => Shaker(12, at.dx),
         Food.takoyaki => null,
       };
+      return;
+    }
+    if (at.dy < Stall.counterTop && Stall.boss.contains(at)) {
+      s.parry();
       return;
     }
     if (Stall.snackTrash.contains(at)) return s.throwAway();
@@ -167,7 +189,7 @@ class _StallScreenState extends State<StallScreen>
   }
 
   void _snackMove(Offset at) {
-    final s = _game.snack, from = _stroke;
+    final s = _game.fight, from = _stroke;
     if (s == null || from == null) return;
     _stroke = at;
     if ((at - from).distance > .5) {
@@ -204,14 +226,10 @@ class _StallScreenState extends State<StallScreen>
   }
 
   void _snackUp(Offset at) {
-    final s = _game.snack!;
+    final s = _game.fight!;
     if (_hand.carrying) {
-      for (var i = 0; i < 3; i++) {
-        final seat = Stall.seat(i, 3);
-        if (seat.contains(at) || seat.contains(_hand.shown)) {
-          s.serve(i);
-          break;
-        }
+      if (Stall.boss.contains(at) || Stall.boss.contains(_hand.shown)) {
+        s.serve();
       }
     } else if (_stroke != null && !_stroked) {
       // 가볍게 누르면 뒤집는다.
@@ -249,10 +267,10 @@ class _StallScreenState extends State<StallScreen>
       case Stage.challengeMenu:
         if (Stall.nextButton.contains(at)) _game.toTitle();
         for (final food in Food.values) {
-          if (Stall.foodCard(food.index).contains(at)) _game.startSnack(food);
+          if (Stall.foodCard(food.index).contains(at)) _game.startFight(food);
         }
       case Stage.challengeOver:
-        if (left) _game.startSnack(_game.snack!.food);
+        if (left) _game.startFight(_game.fight!.food);
         if (right) _game.openChallenge();
       case Stage.day || Stage.challenge:
         break;
@@ -324,7 +342,7 @@ class _StallScreenState extends State<StallScreen>
   }
 
   void _release() {
-    _game.snack?.pouring = false;
+    _game.fight?.pouring = false;
     _stroke = null;
     _hand.carrying = false;
     _day.pouring = false;

@@ -115,4 +115,25 @@ void main() {
     expect(game.day.pots[0], isNotNull);
     debugDefaultTargetPlatformOverride = null;
   });
+
+  testWidgets('집 모양 버튼을 누르면 묻고, 나가면 메인 화면이다', (tester) async {
+    final game = Campaign(random: Random(1));
+    await tester.pumpWidget(RamenApp(game: game));
+    final area = tester.getRect(find.byKey(const Key('stall')));
+    Offset at(Offset p) => area.topLeft + p * (area.width / Stall.width);
+    Future<void> tap(Rect r) async {
+      await tester.tapAt(at(r.center));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    await tap(Stall.titleMain);
+    expect(game.stage, Stage.day);
+    await tap(Stall.home);
+    expect(game.leaving, true);
+    await tap(Stall.stayButton);
+    expect((game.leaving, game.stage), (false, Stage.day));
+    await tap(Stall.home);
+    await tap(Stall.leaveButton);
+    expect(game.stage, Stage.title);
+  });
 }

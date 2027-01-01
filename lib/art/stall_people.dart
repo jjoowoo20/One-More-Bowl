@@ -987,9 +987,7 @@ extension _People on StallPainter {
     }
     _c.restore();
 
-    if (eating && c.snack != null) {
-      _snackEating(c, x);
-    } else if (eating) {
+    if (eating) {
       // 먹는 손은 여섯 장면을 돌려 쓴다.
       final phase = (c.ate * 7 / (math.pi * 2) * 6).floor() % 6;
       _c.save();

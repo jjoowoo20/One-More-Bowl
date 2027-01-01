@@ -1,6 +1,5 @@
 import 'dart:math';
 
-import 'balance.dart';
 import 'ramen_day.dart';
 
 /// 도전 모드의 재료와 양념.
@@ -56,6 +55,13 @@ enum Food {
     [Item.pork, Item.shrimp, Item.cheese],
     [Item.mayo, Item.bonito],
   );
+
+  /// 이 요리를 주문하는 보스.
+  String get boss => switch (this) {
+    friedRice => '아기 화룡 화르르',
+    takoyaki => '먹보 냥대장',
+    okonomiyaki => '도깨비 쿵쾅이',
+  };
 
   const Food(
     this.label,
@@ -205,82 +211,188 @@ class Dish {
   }
 }
 
-enum PopKind { add, good, bad, served, lost, guest }
+enum PopKind { add, good, bad, hit, hurt, taunt, parry }
 
 /// 그림과 소리 쪽에 알려 줄 일.
 class Pop {
-  const Pop(this.kind, this.text, {this.sound, this.item, this.seat});
+  const Pop(this.kind, this.text, {this.sound, this.item});
   final PopKind kind;
   final String text;
   final String? sound;
   final Item? item;
-  final int? seat;
 }
 
-/// 도전 모드 한 판. 손님을 세 번 놓칠 때까지 버틴다.
-class SnackDay {
-  SnackDay(this.food, {Random? random})
+/// 도전 모드의 보스전. 보스 한 마리가 주문하고, 맛있게 먹을수록 HP가 깎인다.
+class BossFight {
+  BossFight(this.food, {this.level = 1, Random? random})
     : _random = random ?? Random(),
-      dish = Dish(food);
+      dish = Dish(food),
+      maxHp = 550 + 150 * (level - 1) {
+    hp = maxHp;
+    _ask();
+  }
 
   final Food food;
+  final int level;
   final Random _random;
+  final int maxHp;
+  late int hp;
   Dish dish;
 
-  final List<Customer?> seats = List.filled(3, null);
-  final List<Customer> line = [];
+  late SnackOrder order;
   final List<Pop> pops = [];
 
+  /// 목숨. 너무 기다리게 하거나 엉망인 접시를 내면 하나 깎인다.
+  int hearts = 3;
   double time = 0;
-  int money = 0, served = 0, hearts = 3, combo = 0, bestCombo = 0;
-  int _arrived = 0;
-  double _next = 0;
+  int served = 0, combo = 0, bestCombo = 0;
   bool pouring = false;
 
-  bool get over => hearts <= 0;
+  /// 지금 주문을 기다린 시간과, 먹고 있는 남은 시간.
+  double waited = 0, eating = 0;
+  Receipt? verdict;
+  int lastDamage = 0;
 
-  /// 손님이 올수록 간격과 참을성이 줄어든다.
-  double get interval => max(8.5, 16 - _arrived * .3);
-  double get patience => max(30, 60 - _arrived * 1.0);
+  static const eatFor = 2.4;
+  static const outro = 2.2;
+  double _outro = 0;
 
-  void _pop(
-    PopKind kind,
-    String text, {
-    String? sound,
-    Item? item,
-    int? seat,
-  }) => pops.add(Pop(kind, text, sound: sound, item: item, seat: seat));
+  bool get won => hp <= 0;
+  bool get lost => hearts <= 0;
+
+  /// 승부가 나고 마무리까지 보여 줬는지.
+  bool get over => (won || lost) && _outro >= outro;
+  bool get _ended => won || lost;
+  bool get _busy => _ended || eating > 0;
+
+  /// HP가 줄수록 1, 2, 3으로 사나워진다.
+  int get phase => hp > maxHp * .66
+      ? 1
+      : hp > maxHp * .33
+      ? 2
+      : 3;
+
+  double get patience =>
+      max(20, const [0, 52, 44, 36][phase] * pow(.93, level - 1).toDouble());
+  double get patienceLeft => max(0, 1 - waited / patience);
+
+  // 재료 뺏기: 두 번째 단계부터. 손을 뻗을 때 누르면 막는다.
+  static const reachTime = 1.7;
+  static const grabTime = 3.0;
+  Item? reaching;
+  double reach = 0, _calm = 7;
+  final Map<Item, double> grabbed = {};
+
+  void _pop(PopKind kind, String text, {String? sound, Item? item}) =>
+      pops.add(Pop(kind, text, sound: sound, item: item));
+
+  void _ask() {
+    order = SnackOrder(food, food.mains[_random.nextInt(food.mains.length)], {
+      for (final i in food.extras)
+        if (_random.nextDouble() < .6) i,
+    });
+    waited = 0;
+    verdict = null;
+  }
 
   void tick(double dt) {
     if (over) return;
+    if (won || lost) {
+      _outro += dt;
+      return;
+    }
     time += dt;
     _cook(dt);
-    for (var i = 0; i < seats.length; i++) {
-      final c = seats[i];
-      if (c == null) continue;
-      if (c.receipt != null) {
-        c.ate += dt;
-        if (c.ate >= Balance.eatTime) seats[i] = null;
-        continue;
-      }
-      c.waited += dt;
-      if (c.waited < c.patience) continue;
-      seats[i] = null;
-      hearts--;
-      combo = 0;
-      _pop(PopKind.lost, '안 먹어!', sound: 'bad', seat: i);
-      if (over) return;
+    grabbed.updateAll((_, left) => left - dt);
+    grabbed.removeWhere((_, left) => left <= 0);
+    if (eating > 0) {
+      eating -= dt;
+      if (eating <= 0) _ask();
+      return;
     }
-    _next -= dt;
-    if (_next <= 0) {
-      line.add(_newCustomer());
-      _next = interval;
+    waited += dt;
+    if (waited >= patience) {
+      _pop(PopKind.taunt, '배고프다고!!', sound: 'bang');
+      _hurt();
+      waited = 0;
+      return;
     }
-    for (var i = 0; i < seats.length && line.isNotEmpty; i++) {
-      if (seats[i] != null) continue;
-      seats[i] = line.removeAt(0);
-      _pop(PopKind.guest, '', sound: 'bell', seat: i);
+    _menace(dt);
+  }
+
+  void _menace(double dt) {
+    if (phase < 2) return;
+    final target = reaching;
+    if (target == null) {
+      _calm -= dt;
+      if (_calm > 0) return;
+      final all = [...food.left, ...food.right];
+      reaching = all[_random.nextInt(all.length)];
+      reach = reachTime;
+      return;
     }
+    reach -= dt;
+    if (reach > 0) return;
+    grabbed[target] = grabTime;
+    _pop(PopKind.taunt, '${target.label} 뺏었다!', sound: 'crash');
+    _rest();
+  }
+
+  void _rest() {
+    reaching = null;
+    _calm = phase == 3 ? 6 : 8;
+  }
+
+  /// 보스를 누른다. 손을 뻗는 중이면 막아 낸다.
+  bool parry() {
+    if (_busy || reaching == null) return false;
+    _rest();
+    _damage(15);
+    _pop(PopKind.parry, '막았다! -15', sound: 'catch');
+    return true;
+  }
+
+  void _hurt() {
+    hearts--;
+    combo = 0;
+    _pop(PopKind.hurt, '');
+  }
+
+  void _damage(int amount) {
+    final before = phase;
+    hp = max(0, hp - amount);
+    if (!won && phase > before) {
+      _calm = 4;
+      _pop(PopKind.taunt, phase == 2 ? '더 배고파졌다!' : '폭주한다!!', sound: 'alarm');
+    }
+  }
+
+  bool serve() {
+    if (_busy || !dish.canServe) return false;
+    final r = verdict = dish.judge(order);
+    served++;
+    dish = Dish(food);
+    pouring = false;
+    eating = eatFor;
+    reaching = null;
+    switch (r.faults.length) {
+      case 0:
+        combo++;
+        bestCombo = max(bestCombo, combo);
+        lastDamage = 100 + (60 * patienceLeft).round() + min(combo - 1, 5) * 12;
+        _pop(PopKind.hit, '맛있다! -$lastDamage', sound: 'perfect');
+        _damage(lastDamage);
+      case 1:
+        combo = 0;
+        lastDamage = 45;
+        _pop(PopKind.hit, '흠… -45', sound: 'tap');
+        _damage(lastDamage);
+      default:
+        lastDamage = 0;
+        _pop(PopKind.taunt, '이게 뭐야!!', sound: 'bang');
+        _hurt();
+    }
+    return true;
   }
 
   void _cook(double dt) {
@@ -330,28 +442,6 @@ class SnackDay {
     }
   }
 
-  Customer _newCustomer() {
-    const kinds = [Kind.office, Kind.office, Kind.student, Kind.grandpa];
-    final extras = {
-      for (final i in food.extras)
-        if (_random.nextDouble() < .6) i,
-    };
-    final c =
-        Customer(
-            const Order(Firmness.firm, scallion: false),
-            _arrived,
-            kinds[_random.nextInt(kinds.length)],
-          )
-          ..snack = SnackOrder(
-            food,
-            food.mains[_random.nextInt(food.mains.length)],
-            extras,
-          );
-    c.comfort = patience / c.kind.patience;
-    _arrived++;
-    return c;
-  }
-
   /// 아직 넣으면 안 되는 까닭. 넣어도 되면 null.
   String? _notYet(Item i) {
     final d = dish;
@@ -383,8 +473,8 @@ class SnackDay {
   }
 
   bool add(Item i) {
-    if (over || dish.has(i) && i != Item.batter) return false;
-    final why = _notYet(i);
+    if (_ended || dish.has(i) && i != Item.batter) return false;
+    final why = grabbed.containsKey(i) ? '뺏겼다!' : _notYet(i);
     if (why != null) {
       _pop(PopKind.bad, why, sound: 'tap');
       return false;
@@ -413,7 +503,7 @@ class SnackDay {
 
   void toss() {
     final d = dish;
-    if (over || d.burnt || !d.has(Item.oil)) return;
+    if (_ended || d.burnt || !d.has(Item.oil)) return;
     d.scorch = max(0, d.scorch - 2.4);
     if (!d.has(Item.rice)) return;
     d.tossed++;
@@ -426,7 +516,7 @@ class SnackDay {
 
   void stir() {
     final d = dish;
-    if (over || d.poured) return;
+    if (_ended || d.poured) return;
     final missing = [
       Item.batter,
       Item.cabbage,
@@ -449,7 +539,7 @@ class SnackDay {
   /// [i]번째 조각을 뒤집는다. 너무 이르면 아무 일도 없다.
   bool flip(int i) {
     final d = dish;
-    if (over || food == Food.okonomiyaki && !d.poured) return false;
+    if (_ended || food == Food.okonomiyaki && !d.poured) return false;
     final p = d.pieces[i];
     if (p.sides[p.down] < 1.2 || p.down == 1) return false;
     p.flip();
@@ -467,31 +557,10 @@ class SnackDay {
     _pop(PopKind.bad, '버렸다', sound: 'tap');
   }
 
-  bool serve(int seat) {
-    final c = seats[seat];
-    if (over || c == null || c.receipt != null || !dish.canServe) return false;
-    var r = dish.judge(c.snack!);
-    if (r.faults.isEmpty) {
-      combo++;
-      bestCombo = max(bestCombo, combo);
-      r = Receipt(
-        r.faults,
-        r.comment,
-        price: r.price,
-        bonus: min(combo - 1, 8) * 1000,
-      );
-    } else {
-      combo = 0;
-    }
-    c.receipt = r;
-    money += max(0, r.paid);
-    served++;
-    dish = Dish(food);
-    _pop(PopKind.served, '', seat: seat);
-    return true;
-  }
-
   String get hint {
+    if (won) return '배불리 먹고 만족했다!';
+    if (lost) return '보스를 만족시키지 못했다…';
+    if (reaching != null) return '재료를 뺏으려 한다! 보스를 눌러서 막아라!';
     final d = dish;
     switch (food) {
       case Food.friedRice:
@@ -503,7 +572,7 @@ class SnackDay {
           return '재료를 넣으며 웍을 위아래로! ${d.tossed}/${Dish.tossesNeeded}';
         }
         if (!d.has(Item.soy)) return '간장으로 간을 한다';
-        return '주문을 확인하고, 웍을 손님에게 끌어 올린다';
+        return '주문을 확인하고, 웍을 보스에게 끌어 올린다';
       case Food.takoyaki:
         if (!d.has(Item.oil)) return '틀에 기름칠을 한다';
         if (d.batter < Dish.batterLine - Dish.batterSlack &&
@@ -514,7 +583,7 @@ class SnackDay {
           return '속을 넣고, 초록이 되면 문질러서 굴린다';
         }
         if (!d.cooked) return '반대쪽도 노릇하게 굽는다';
-        return '소스를 뿌리고, 손님에게 끌어 올린다';
+        return '소스를 뿌리고, 보스에게 끌어 올린다';
       case Food.okonomiyaki:
         if (!d.poured) {
           final need = [
@@ -528,7 +597,7 @@ class SnackDay {
         }
         if (d.pieces.first.down == 0) return '고기를 올리고, 초록이 되면 눌러서 뒤집기';
         if (!d.cooked) return '반대쪽도 노릇하게 굽는다';
-        return '소스를 바르고, 손님에게 끌어 올린다';
+        return '소스를 바르고, 보스에게 끌어 올린다';
     }
   }
 }

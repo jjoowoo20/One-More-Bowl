@@ -14,6 +14,7 @@ import '../game/sound.dart';
 import 'fx.dart';
 import 'layout.dart';
 
+part 'stall_boss.dart';
 part 'stall_decor.dart';
 part 'stall_people.dart';
 part 'stall_snack.dart';
@@ -108,13 +109,13 @@ class StallPainter extends CustomPainter {
   final Fx fx;
   RamenDay get day => game.day;
 
-  /// 도전 모드의 판. 스토리와 메뉴에서는 null.
-  SnackDay? get _snackDay =>
+  /// 지금 하는 보스전. 스토리와 메뉴에서는 null.
+  BossFight? get _fight =>
       game.stage == Stage.challenge || game.stage == Stage.challengeOver
-      ? game.snack
+      ? game.fight
       : null;
-  List<Customer?> get _seats => _snackDay?.seats ?? day.seats;
-  List<Customer> get _waiting => _snackDay?.line ?? day.line;
+  List<Customer?> get _seats => _fight == null ? day.seats : const [];
+  List<Customer> get _waiting => _fight == null ? day.line : const [];
 
   late Canvas _c;
   static final Map<(String, double, Color), TextPainter> _texts = {};
@@ -340,21 +341,19 @@ class StallPainter extends CustomPainter {
       final c = seats[i];
       if (c != null) _customer(c, Stall.seatX(i, seats.length));
     }
-    final snack = _snackDay;
-    if (snack != null) {
+    final fight = _fight;
+    if (fight != null) {
+      _boss(fight);
       _sprite(
-        ('snackBase', snack.food),
+        ('snackBase', fight.food),
         const Rect.fromLTWH(0, 84, 320, 96),
-        () => _snackBase(snack.food),
+        () => _snackBase(fight.food),
       );
-      _luckyCat(Stall.catX(3));
-      _snackCounter(snack);
+      _orderCard(fight);
+      _snackCounter(fight);
       _embers();
-      for (var i = 0; i < seats.length; i++) {
-        final c = seats[i];
-        if (c != null) _snackBubble(c, Stall.seatX(i, 3));
-      }
-      _snackHud(snack);
+      _bossHp(fight);
+      _fightHud(fight);
     } else {
       _story(scene);
     }
@@ -374,8 +373,10 @@ class StallPainter extends CustomPainter {
       case Stage.challengeMenu:
         _challengeMenu();
       case Stage.challengeOver:
-        _challengeOver(snack!);
+        _challengeOver(fight!);
     }
+    if (game.canLeave) _homeButton();
+    if (game.leaving) _leaveDialog();
     _bakeAhead();
     canvas.restore();
   }
@@ -1521,7 +1522,7 @@ class StallPainter extends CustomPainter {
       _text('스토리 20챕터', 28, 108, size: 8.5, color: _muted);
       _button(Stall.titleMain, '스토리 시작');
     }
-    _button(Stall.titleChallenge, '도전 모드', purple: true);
+    _button(Stall.titleChallenge, '보스전 도전', purple: true);
     _embers();
   }
 

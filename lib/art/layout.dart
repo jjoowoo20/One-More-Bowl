@@ -1,5 +1,7 @@
 import 'dart:ui';
 
+import '../game/snack_day.dart';
+
 /// 320×180 칸 안에서 무엇이 어디 있는지. 그림과 입력이 같이 쓴다.
 abstract final class Stall {
   static const width = 320.0;
@@ -65,6 +67,18 @@ abstract final class Stall {
 
   /// 타코야끼 틀의 구멍.
   static Offset hole(int i) => Offset(123.0 + i % 3 * 37, 132.0 + i ~/ 3 * 25);
+  static Rect snackItem(Food food, Item i) {
+    final left = food.left.indexOf(i);
+    return left >= 0 ? snackLeft(left) : snackRight(food.right.indexOf(i));
+  }
+
+  /// 보스가 앉는 곳. 접시를 여기에 놓고, 손을 뻗으면 여기를 누른다.
+  static const boss = Rect.fromLTWH(132, 26, 172, 84);
+
+  /// 메인으로 돌아가는 버튼과, 정말 나갈지 묻는 창.
+  static const home = Rect.fromLTWH(118, 0, 22, 17);
+  static const stayButton = Rect.fromLTWH(68, 102, 90, 22);
+  static const leaveButton = Rect.fromLTWH(166, 102, 86, 22);
   static Rect foodCard(int i) => Rect.fromLTWH(17 + i * 98, 52, 90, 88);
   static Rect shopRow(int i) => Rect.fromLTWH(30, 68.0 + 26 * i, 260, 23);
 

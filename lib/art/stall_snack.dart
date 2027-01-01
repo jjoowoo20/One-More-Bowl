@@ -302,7 +302,7 @@ extension _Snack on StallPainter {
     }
   }
 
-  void _snackCounter(SnackDay s) {
+  void _snackCounter(BossFight s) {
     final d = s.dish;
     void button(Item i, Rect r) {
       final used = d.has(i) && (i != Item.batter || d.food != Food.takoyaki);
@@ -359,6 +359,9 @@ extension _Snack on StallPainter {
           _okoPlate(d);
       }
     }
+    for (final MapEntry(key: item, value: left) in s.grabbed.entries) {
+      _blocked(Stall.snackItem(s.food, item), left, '뺏겼다');
+    }
     _snackInfo(d);
 
     const r = Rect.fromLTWH(62, 101.5, 196, 12);
@@ -367,17 +370,7 @@ extension _Snack on StallPainter {
     _text(s.hint, 160, 102.6, size: 8, align: .5);
 
     if (hand.carrying) {
-      for (var i = 0; i < 3; i++) {
-        final c = s.seats[i];
-        if (c == null || c.receipt != null) continue;
-        _target(
-          Rect.fromCenter(
-            center: Offset(Stall.seatX(i, 3), 63),
-            width: 84,
-            height: 94,
-          ),
-        );
-      }
+      if (s.eating <= 0) _target(Stall.boss);
       _plate(d, hand.shown.dx, hand.shown.dy);
     }
   }
@@ -1002,234 +995,5 @@ extension _Snack on StallPainter {
         ..down = 1;
     }
     return d;
-  }
-
-  void _snackEating(Customer c, double x) {
-    final o = c.snack!;
-    final key = ('snackPlate', o.food, o.main, o.extras.join());
-    _c.save();
-    _c.translate(x, 97);
-    _sprite(
-      key,
-      const Rect.fromLTRB(-26, -14, 26, 12),
-      () => _plate(_finished(o.food, o), 0, 0, .52),
-    );
-    final lift = math.sin(c.ate * 7) * 2;
-    for (final d in [0.0, 2.1]) {
-      _c.drawLine(
-        Offset(3 + d, -4 + lift),
-        Offset(19 + d, -14 + lift),
-        _line(const Color(0xFF7A3B22), 1.1),
-      );
-    }
-    _c.restore();
-    _steam(x, 91);
-  }
-
-  // ---- 말풍선과 글자판
-
-  void _snackBubble(Customer c, double x) {
-    const w = 84.0, top = 15.0, h = 32.0;
-    final pop = StallPainter._presence(c);
-    if (pop <= .02) return;
-    _c.save();
-    _c.translate(x, 56);
-    _c.scale(pop);
-    _c.translate(-x, -56);
-    _c.save();
-    _c.translate(x, 0);
-    _sprite(
-      'snackBubble',
-      const Rect.fromLTRB(-w / 2 - 2, top - 2, w / 2 + 2, top + h + 9),
-      () => _bubbleFrame(const Rect.fromLTWH(-w / 2, top, w, h)),
-    );
-    _c.restore();
-    final r = c.receipt;
-    if (r != null) {
-      _text(
-        '+${won(math.max(0, r.paid))}',
-        x,
-        top + 3,
-        size: 10.5,
-        color: r.faults.isEmpty ? _greenText : _red,
-        align: .5,
-      );
-      _text(r.comment, x, top + 18, size: 8.5, color: _ink, align: .5);
-      _c.restore();
-      return;
-    }
-    final o = c.snack!;
-    final name = o.main.label;
-    final wide = _width(name, 9.5) + 15;
-    _item(o.main, x - wide / 2 + 6, top + 8.6, .56);
-    _text(
-      name,
-      x + wide / 2,
-      top + 2.6,
-      size: 9.5,
-      color: const Color(0xFF8A3F16),
-      align: 1,
-    );
-    // 손님마다 다른 것은 그림으로. 빼야 하면 빨간 줄을 긋는다.
-    final n = o.food.extras.length;
-    for (final (i, extra) in o.food.extras.indexed) {
-      final want = o.extras.contains(extra);
-      final cx = x + (i - (n - 1) / 2) * 26;
-      _item(extra, cx - 7, top + 20, .42);
-      _text(
-        want ? '넣고' : '빼고',
-        cx - 1.5,
-        top + 15.8,
-        size: 6.8,
-        color: want ? _greenText : _red,
-      );
-      if (!want) {
-        _c.drawLine(
-          Offset(cx - 11, top + 16),
-          Offset(cx - 3, top + 24),
-          _line(_red, 1.1),
-        );
-      }
-    }
-    final k = c.patienceLeft;
-    _bar(
-      const Rect.fromLTWH(-w / 2 + 7, top + 27, w - 14, 3).shift(Offset(x, 0)),
-      k,
-      k < .3 ? _red : _green,
-      const Color(0xFFE3D2B6),
-    );
-    _c.restore();
-  }
-
-  void _snackHud(SnackDay s) {
-    const r = Rect.fromLTWH(0, 0, 320, 14);
-    _c.drawRect(r, _shade(r, const [Color(0xFF2B1B22), Color(0xFF1A1018)]));
-    const pill = Rect.fromLTWH(4, 1.6, 32, 10.6);
-    _round(
-      pill,
-      5.3,
-      _shade(pill, const [Color(0xFF7A58C8), Color(0xFF4A3090)]),
-    );
-    _text('도전', 20, 2.1, size: 7.5, align: .5);
-    _speaker();
-    _text(s.food.label, 62, 1.8, size: 8.5, color: _gold);
-    for (var i = 0; i < 3; i++) {
-      _heart(
-        Offset(146 + i * 14, 6.6),
-        4.4,
-        i < s.hearts ? const Color(0xFFFF5A68) : const Color(0xFF4A3640),
-      );
-    }
-    if (s.combo > 1) {
-      _c.save();
-      _c.translate(205, 6.8);
-      const b = Rect.fromLTWH(-17, -5.2, 34, 10.4);
-      _round(b, 5.2, _shade(b, const [Color(0xFFFFB84A), Color(0xFFEB6446)]));
-      _text('${s.combo}연속', 0, -4.8, size: 7.5, align: .5);
-      _c.restore();
-    }
-    const box = Rect.fromLTWH(227, 1.6, 90, 10.6);
-    _round(box, 5.3, _fill(const Color(0xFF3B2630)));
-    _round(box, 5.3, _line(const Color(0x66FFD27A), .6));
-    _coin(Offset(box.left + 5.5, 6.9), 4.2);
-    final record = game.best[s.food] ?? 0;
-    _text(
-      won((fx.shown / 100).round() * 100),
-      box.right - 5,
-      1.4,
-      size: 8.5,
-      color: record > 0 && s.money > record ? const Color(0xFF8BEA7C) : _gold,
-      align: 1,
-    );
-  }
-
-  // ---- 메뉴
-
-  void _challengeMenu() {
-    _dim(.84, .93);
-    _text('도전 모드', 160, 15, size: 17, align: .5);
-    _text(
-      '손님을 세 번 놓칠 때까지! 갈수록 빨라진다',
-      160,
-      37,
-      size: 8.5,
-      color: _muted,
-      align: .5,
-    );
-    for (final food in Food.values) {
-      var r = Stall.foodCard(food.index);
-      final over = hand.mouse && r.contains(hand.at);
-      if (over) r = r.shift(const Offset(0, -2));
-      _round(r.shift(const Offset(0, 2)), 7, _fill(const Color(0x88000000)));
-      _round(
-        r,
-        7,
-        _shade(
-          r,
-          over
-              ? const [Color(0xFF9A6240), Color(0xFF5E3826)]
-              : const [Color(0xFF7A4A30), Color(0xFF46291C)],
-        ),
-      );
-      _round(
-        r.deflate(.7),
-        6.4,
-        _line(Color(over ? 0xCCFFD27A : 0x66FFD27A), .8),
-      );
-      _glow(Offset(r.center.dx, r.top + 34), 40, const Color(0x44FFB050));
-      _c.save();
-      _c.translate(r.center.dx, r.top + 32);
-      _sprite(
-        ('menuPlate', food),
-        const Rect.fromLTRB(-46, -24, 46, 24),
-        () => _plate(_finished(food), 0, 0),
-      );
-      _c.restore();
-      _steam(r.center.dx, r.top + 20, 1.2);
-      _text(food.label, r.center.dx, r.top + 57, size: 11, align: .5);
-      final best = game.best[food] ?? 0;
-      _text(
-        best > 0 ? '최고 ${won(best)}' : '아직 기록 없음',
-        r.center.dx,
-        r.top + 73,
-        size: 8,
-        color: best > 0 ? _gold : _muted,
-        align: .5,
-      );
-    }
-    _button(Stall.nextButton, '돌아가기');
-  }
-
-  void _challengeOver(SnackDay s) {
-    _dim(.84, .95);
-    if (game.newRecord) _confetti();
-    _text(
-      game.newRecord ? '최고 기록!' : '영업 끝',
-      160,
-      18,
-      size: 24,
-      color: game.newRecord ? _gold : _orange,
-      align: .5,
-    );
-    _text('${s.food.label} 도전', 160, 50, size: 10, color: _muted, align: .5);
-    _text(won(s.money), 160, 64, size: 24, color: _gold, align: .5);
-    _text(
-      '대접 ${s.served}명 · 최고 ${s.bestCombo}연속 · '
-      '${s.time ~/ 60}분 ${s.time.toInt() % 60}초 버팀',
-      160,
-      98,
-      size: 9,
-      align: .5,
-    );
-    _text(
-      '최고 기록 ${won(game.best[s.food] ?? 0)}',
-      160,
-      113,
-      size: 8.5,
-      color: _muted,
-      align: .5,
-    );
-    _button(Stall.leftButton, '한 판 더');
-    _button(Stall.rightButton, '다른 요리');
   }
 }

@@ -2,7 +2,6 @@ import 'dart:math';
 
 import 'balance.dart';
 import 'gear.dart';
-import 'snack_day.dart';
 
 enum Firmness {
   firm('꼬들', Balance.firmTime),
@@ -240,9 +239,6 @@ class Runner {
 class Customer {
   Customer(this.order, this.look, [this.kind = Kind.office, this.group]);
   final Group? group;
-
-  /// 도전 모드의 주문. 스토리에서는 null.
-  SnackOrder? snack;
 
   /// 진상이 지금 치려는 사고와 남은 시간, 다음 사고까지.
   Mischief? plan;

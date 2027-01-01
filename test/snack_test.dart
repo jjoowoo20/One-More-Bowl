@@ -4,11 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ramen/art/layout.dart';
 import 'package:ramen/game/campaign.dart';
-import 'package:ramen/game/ramen_day.dart';
 import 'package:ramen/game/snack_day.dart';
 import 'package:ramen/main.dart';
 
-void pass(SnackDay s, double seconds) {
+void pass(BossFight s, double seconds) {
   for (var i = 0; i < (seconds * 20).round(); i++) {
     s.tick(.05);
   }
@@ -16,7 +15,7 @@ void pass(SnackDay s, double seconds) {
 
 void main() {
   test('볶음밥은 기름, 계란, 밥 순서를 지켜야 한다', () {
-    final s = SnackDay(Food.friedRice, random: Random(1));
+    final s = BossFight(Food.friedRice, random: Random(1));
     expect(s.add(Item.rice), false);
     expect(s.add(Item.oil), true);
     expect(s.add(Item.rice), false);
@@ -45,7 +44,7 @@ void main() {
   });
 
   test('웍을 안 흔들면 탄다', () {
-    final s = SnackDay(Food.friedRice, random: Random(1));
+    final s = BossFight(Food.friedRice, random: Random(1));
     [Item.oil, Item.egg, Item.rice].forEach(s.add);
     for (var i = 0; i < 6; i++) {
       pass(s, 1.5);
@@ -57,7 +56,7 @@ void main() {
   });
 
   test('타코야끼는 덜 익으면 안 구르고, 양면이 익어야 소스를 뿌린다', () {
-    final s = SnackDay(Food.takoyaki, random: Random(1));
+    final s = BossFight(Food.takoyaki, random: Random(1));
     s
       ..add(Item.oil)
       ..add(Item.batter);
@@ -76,7 +75,7 @@ void main() {
   });
 
   test('오코노미야키는 섞어서 붓고 뒤집는다', () {
-    final s = SnackDay(Food.okonomiyaki, random: Random(1));
+    final s = BossFight(Food.okonomiyaki, random: Random(1));
     expect(s.add(Item.pork), false);
     s.add(Item.batter);
     s.stir();
@@ -93,13 +92,108 @@ void main() {
     expect(s.dish.cooked, true);
   });
 
-  test('세 명을 놓치면 끝나고, 손님은 갈수록 빨라진다', () {
-    final s = SnackDay(Food.takoyaki, random: Random(1));
-    final (gap, patience) = (s.interval, s.patience);
-    pass(s, 300);
-    expect((s.over, s.hearts, s.served), (true, 0, 0));
-    expect(s.interval, lessThan(gap));
-    expect(s.patience, lessThan(patience));
+  /// 주문대로 완벽하게 만든 접시. [wrong]이면 재료를 몽땅 뺀다.
+  Dish plate(BossFight f, {bool wrong = false, bool slip = false}) {
+    final d = Dish(f.food)
+      ..batter = Dish.batterLine
+      ..poured = true
+      ..tossed = Dish.tossesNeeded
+      ..added.addAll(f.order.items);
+    for (final p in d.pieces) {
+      p.sides.setAll(0, [4, 4]);
+    }
+    if (slip) d.added.remove(f.order.main);
+    if (wrong) {
+      d.added
+        ..clear()
+        ..add(Item.rice);
+    }
+    return d;
+  }
+
+  test('맛있게 먹으면 HP가 깎이고, 빠르고 이어질수록 세다', () {
+    final f = BossFight(Food.takoyaki, random: Random(1));
+    f.dish = plate(f);
+    expect(f.serve(), true);
+    final first = f.lastDamage;
+    expect((first, f.hp), (160, f.maxHp - 160));
+    f.dish = plate(f);
+    expect(f.serve(), false, reason: '먹는 동안에는 못 낸다');
+    pass(f, BossFight.eatFor + .1);
+    f.dish = plate(f);
+    f.serve();
+    expect(f.lastDamage, greaterThan(first));
+    expect(f.hearts, 3);
+  });
+
+  test('하나 틀리면 조금만 깎이고, 엉망이면 목숨이 깎인다', () {
+    final f = BossFight(Food.friedRice, random: Random(1));
+    f.dish = plate(f, slip: true);
+    f.serve();
+    expect((f.lastDamage, f.hearts), (45, 3));
+    pass(f, BossFight.eatFor + .1);
+    f.dish = plate(f, wrong: true);
+    f.serve();
+    expect((f.lastDamage, f.hearts), (0, 2));
+  });
+
+  test('기다리게 하면 목숨이 깎이고, 세 번이면 진다', () {
+    final f = BossFight(Food.okonomiyaki, random: Random(1));
+    pass(f, f.patience + .1);
+    expect((f.hearts, f.lost), (2, false));
+    pass(f, f.patience * 2 + BossFight.outro + 1);
+    expect((f.hearts, f.lost, f.over, f.won), (0, true, true, false));
+  });
+
+  test('사나워지면 재료를 뺏으려 하고, 누르면 막는다', () {
+    BossFight angry() {
+      final f = BossFight(Food.friedRice, random: Random(3))..hp = 300;
+      while (f.reaching == null) {
+        f.tick(.05);
+      }
+      return f;
+    }
+
+    final calm = BossFight(Food.friedRice, random: Random(3));
+    pass(calm, 20);
+    expect((calm.phase, calm.reaching), (1, null));
+
+    final blocked = angry();
+    expect(blocked.phase, 2);
+    final hp = blocked.hp;
+    expect(blocked.parry(), true);
+    expect(
+      (blocked.hp, blocked.reaching, blocked.grabbed.length),
+      (hp - 15, null, 0),
+    );
+
+    final robbed = angry();
+    final item = robbed.reaching!;
+    pass(robbed, BossFight.reachTime + .1);
+    expect(robbed.grabbed.keys, [item]);
+    expect(robbed.add(item), false);
+    pass(robbed, BossFight.grabTime);
+    expect(robbed.grabbed, isEmpty);
+  });
+
+  test('모든 보스를 이길 수 있고, 레벨이 오르면 더 세다', () {
+    for (final food in Food.values) {
+      for (final level in [1, 4]) {
+        final f = BossFight(food, level: level, random: Random(level));
+        while (!f.over) {
+          if (f.eating <= 0) {
+            f.dish = plate(f);
+            f.serve();
+          }
+          f.tick(.1);
+        }
+        expect((f.won, f.hearts), (true, 3));
+      }
+    }
+    final low = BossFight(Food.takoyaki),
+        high = BossFight(Food.takoyaki, level: 3);
+    expect(high.maxHp, greaterThan(low.maxHp));
+    expect(high.patience, lessThan(low.patience));
   });
 
   for (final food in Food.values) {
@@ -119,8 +213,8 @@ void main() {
       expect(game.stage, Stage.challengeMenu);
       await tester.tapAt(at(Stall.foodCard(food.index).center));
       await wait(.3);
-      final s = game.snack!;
-      final order = s.seats[0]!.snack!;
+      final s = game.fight!;
+      final order = s.order;
       Future<void> tap(Item i) async {
         if (!order.items.contains(i)) return;
         final left = food.left.indexOf(i);
@@ -192,13 +286,11 @@ void main() {
 
       final g = await tester.startGesture(at(fire));
       await g.moveTo(at(const Offset(150, 100)));
-      await g.moveTo(at(Stall.seat(0, 3).center));
+      await g.moveTo(at(Stall.boss.center));
       await g.up();
       await wait(.3);
-      final receipt = s.seats[0]!.receipt;
-      expect(receipt?.comment, '진짜 맛있다!');
-      expect(receipt!.faults, <Fault>{});
-      expect(s.money, receipt.paid);
+      expect(s.verdict?.comment, '진짜 맛있다!');
+      expect(s.hp, lessThan(s.maxHp - 100));
       expect(s.dish.isEmpty, true);
       expect(tester.takeException(), isNull);
     });

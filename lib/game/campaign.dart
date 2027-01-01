@@ -25,7 +25,7 @@ abstract interface class SaveSlot {
   Future<void> write(String data);
 }
 
-/// 스토리 20챕터의 돈과 장비, 그리고 도전 모드의 기록.
+/// 스토리 20챕터의 돈과 장비, 그리고 보스전 기록.
 class Campaign {
   Campaign({
     this.slot,
@@ -51,10 +51,9 @@ class Campaign {
   final Set<Gear> bought = {};
   late RamenDay day;
 
-  /// 도전 모드의 판과 요리별 최고 기록.
-  SnackDay? snack;
-  final Map<Food, int> best = {};
-  bool newRecord = false;
+  /// 지금 하는 보스전과, 요리마다 이긴 가장 높은 레벨.
+  BossFight? fight;
+  final Map<Food, int> cleared = {};
 
   bool canResume = false;
   bool _night = false;
@@ -84,9 +83,10 @@ class Campaign {
       final data = await slot?.read();
       if (data == null || data.isEmpty) return;
       final m = jsonDecode(data) as Map<String, dynamic>;
-      for (final MapEntry(:key, :value) in (m['best'] as Map).entries) {
+      for (final MapEntry(:key, :value)
+          in ((m['bosses'] as Map?) ?? const {}).entries) {
         final food = Food.values.asNameMap()[key];
-        if (food != null) best[food] = value as int;
+        if (food != null) cleared[food] = value as int;
       }
       final story = m['story'] as Map<String, dynamic>?;
       if (story == null) return;
@@ -113,7 +113,7 @@ class Campaign {
 
   Future<void> _write({required bool story}) async {
     final data = jsonEncode({
-      'best': {for (final e in best.entries) e.key.name: e.value},
+      'bosses': {for (final e in cleared.entries) e.key.name: e.value},
       'story': story
           ? {
               'number': number,
@@ -133,6 +133,7 @@ class Campaign {
   }
 
   void _save() {
+    _fresh = false;
     canResume = true;
     _write(story: true);
   }
@@ -140,13 +141,40 @@ class Campaign {
   /// 이전 저장은 첫 챕터를 마칠 때까지 남아 있다.
   void newGame() {
     _clear();
+    _fresh = true;
     stage = Stage.day;
   }
 
   void resume() => stage = _night ? Stage.night : Stage.day;
 
+  // ---- 메인으로 나가기
+
+  /// 나갈지 묻는 중. 그동안 시간은 멈춘다.
+  bool leaving = false;
+
+  /// 새로 시작하고 아직 한 번도 저장하지 않았는지.
+  bool _fresh = false;
+
+  bool get canLeave => switch (stage) {
+    Stage.day || Stage.challenge || Stage.night || Stage.failed => true,
+    _ => false,
+  };
+
+  /// 하던 것이 사라지는 때만 물어보고, 아니면 바로 나간다.
+  void askLeave() {
+    if (!canLeave) return;
+    if (stage == Stage.day || stage == Stage.challenge) {
+      leaving = true;
+    } else {
+      toTitle();
+    }
+  }
+
+  void stay() => leaving = false;
+
   void tick(double dt) {
-    if (stage == Stage.challenge) return _tickSnack(dt);
+    if (leaving) return;
+    if (stage == Stage.challenge) return _tickFight(dt);
     if (stage != Stage.day) return;
     day.tick(dt);
     if (day.phase != Phase.over) return;
@@ -157,6 +185,7 @@ class Campaign {
     money += day.money - day.rules.quota;
     if (number >= Balance.lastDay) {
       stage = Stage.ending;
+      _fresh = false;
       canResume = false;
       _write(story: false);
     } else {
@@ -215,35 +244,44 @@ class Campaign {
   }
 
   void toTitle() {
-    if (!canResume) _clear();
-    snack = null;
-    day = _makeDay();
+    leaving = false;
+    fight = null;
     stage = Stage.title;
+    if (_fresh || !canResume) {
+      // 새로 하다 그만두면 전에 저장해 둔 것으로 돌아간다.
+      _fresh = false;
+      canResume = false;
+      _clear();
+      load();
+    } else {
+      day = _makeDay();
+    }
   }
 
   // ---- 도전 모드
 
   void openChallenge() {
-    snack = null;
+    fight = null;
     // 배경으로 쓸 조용한 가게.
     day = RamenDay(rules: const DayRules(surprises: false), random: _random)
       ..catRest = double.infinity;
     stage = Stage.challengeMenu;
   }
 
-  void startSnack(Food food) {
-    snack = SnackDay(food, random: _random);
-    newRecord = false;
+  /// 이긴 레벨 다음부터 싸운다.
+  int nextLevel(Food food) => (cleared[food] ?? 0) + 1;
+
+  void startFight(Food food) {
+    fight = BossFight(food, level: nextLevel(food), random: _random);
     stage = Stage.challenge;
   }
 
-  void _tickSnack(double dt) {
-    final s = snack!;
-    s.tick(dt);
-    if (!s.over) return;
-    newRecord = s.money > (best[s.food] ?? 0);
-    if (newRecord) {
-      best[s.food] = s.money;
+  void _tickFight(double dt) {
+    final f = fight!;
+    f.tick(dt);
+    if (!f.over) return;
+    if (f.won) {
+      cleared[f.food] = max(cleared[f.food] ?? 0, f.level);
       _write(story: canResume);
     }
     stage = Stage.challengeOver;
