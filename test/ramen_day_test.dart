@@ -69,17 +69,17 @@ void main() {
     expect(s.drained, true);
   });
 
-  test('손님은 13초마다 오고 40초를 기다리다 간다', () {
+  test('손님은 15초마다 오고 40초를 기다리다 간다', () {
     final day = open();
     pass(day, 1);
     expect(day.seats.whereType<Customer>().length, 1);
-    pass(day, 13);
+    pass(day, 15);
     expect(day.seats.whereType<Customer>().length, 2);
-    pass(day, 27);
+    pass(day, 25);
     expect(day.lost, 1);
   });
 
-  test('다 맞게 내면 첫날 손님 14명에게서 보너스까지 받는다', () {
+  test('다 맞게 내면 첫날 손님 12명에게서 보너스까지 받는다', () {
     final day = open();
     while (day.phase == Phase.open) {
       day.tick(.05);
@@ -90,14 +90,14 @@ void main() {
         expect(day.serve(i), true);
       }
     }
-    expect((day.served, day.lost, day.money), (14, 0, 174500));
+    expect((day.served, day.lost, day.money), (12, 0, 148500));
   });
 
   test('아무것도 안 해도 하루는 끝나고 손님 수가 맞는다', () {
     final day = open();
     pass(day, 230);
     expect(day.phase, Phase.over);
-    expect((day.served, day.lost, day.money), (0, 14, 0));
+    expect((day.served, day.lost, day.money), (0, 12, 0));
   });
 
   test('면이 든 그릇에 또 담으면 솥으로 돌아간다', () {
@@ -282,5 +282,87 @@ void main() {
         expect(day.escaped, rude);
       }
     }
+  });
+
+  RamenDay calm(int number) => RamenDay(
+    rules: DayRules(number: number, surprises: false),
+    random: Random(2),
+  )..tick(.05);
+
+  test('할아버지는 익힘에 깐깐하지만 팁이 후하다', () {
+    final day = calm(3);
+    Receipt serve(double cooked, Kind kind) {
+      final c = day.seats[0] = Customer(order, 0, kind)..waited = 20;
+      day.combo = 0;
+      day.bowl = good(order)..cooked = cooked;
+      day.serve(0);
+      return c.receipt!;
+    }
+
+    expect(serve(6.8, Kind.office).paid, 10000);
+    expect(serve(6.8, Kind.grandpa).faults, {Fault.noodle});
+    expect(serve(6.4, Kind.grandpa).paid, 13000);
+  });
+
+  test('미소는 선이 낮고, 국물을 섞거나 틀리면 안 된다', () {
+    const miso = Order(Firmness.firm, scallion: true, soup: Soup.miso);
+    Bowl bowl(List<(Soup, double)> pours) {
+      final b = good(miso)..broth = 0;
+      for (final (soup, amount) in pours) {
+        b.pour(soup, amount);
+      }
+      return b;
+    }
+
+    expect(bowl([(Soup.miso, .6)]).judge(miso).faults, isEmpty);
+    expect(bowl([(Soup.miso, .8)]).judge(miso).faults, {Fault.broth});
+    expect(bowl([(Soup.shoyu, .8)]).judge(miso).faults, {Fault.broth});
+    expect(
+      bowl([(Soup.shoyu, .3), (Soup.miso, .3)]).judge(miso).comment,
+      '국물이 섞였어',
+    );
+  });
+
+  test('계란은 주문대로, 손이 가는 주문은 값을 더 받는다', () {
+    const o = Order(
+      Firmness.firm,
+      scallion: true,
+      egg: true,
+      chashu: true,
+      soup: Soup.miso,
+    );
+    expect(good(o).judge(o).faults, {Fault.topping});
+    final day = calm(4);
+    final c = day.seats[0] = Customer(o, 0)..waited = 20;
+    day.bowl = good(o)
+      ..broth = 0
+      ..chashu = meat(4, 4)
+      ..pour(Soup.miso, Balance.misoLine);
+    day.addEgg();
+    day.serve(0);
+    expect((c.receipt!.faults.length, c.receipt!.paid), (0, 14000));
+  });
+
+  test('취객은 면 익힘만 두고 주문을 한 번 바꾼다', () {
+    final day = calm(6);
+    final c = day.seats[0] = Customer(order, 0, Kind.drunk)..changeAt = 2;
+    pass(day, 3);
+    final changed = c.order;
+    expect(changed, isNot(same(order)));
+    expect(changed.firmness, order.firmness);
+    pass(day, 10);
+    expect(c.order, same(changed));
+  });
+
+  test('비 오는 날은 뜸하고 팁 두 배, 마지막 날은 몰려온다', () {
+    const normal = DayRules(number: 4), rain = DayRules(number: 5);
+    const last = DayRules(number: 7);
+    expect(rain.arrivalEvery, greaterThan(normal.arrivalEvery));
+    expect(last.arrivalEvery, lessThan(normal.arrivalEvery));
+    final day = calm(5);
+    final c = day.seats[0] = Customer(order, 0)..waited = 20;
+    day.bowl = good(order);
+    day.serve(0);
+    expect(c.receipt!.paid, 12000);
   });
 }

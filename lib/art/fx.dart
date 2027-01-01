@@ -48,13 +48,13 @@ class Spark {
 
 /// 퐁당! 치이익~ 같은 만화 글자.
 class Word {
-  Word(this.text, this.at, this.color, this.size);
+  Word(this.text, this.at, this.color, this.size, this.life);
   final String text;
   final Offset at;
   final Color color;
   final double size;
   double age = 0;
-  static const life = .9;
+  final double life;
 }
 
 /// 규칙과 상관없는 눈요기와 소리. 지난 프레임과 달라진 것을 보고 터뜨린다.
@@ -82,6 +82,8 @@ class Fx {
   Stage? _stage;
   Bowl? _bowl;
   bool _hadNoodles = false, _hadLeek = false, _hadMeat = false;
+  bool _hadEgg = false;
+  final _orders = Expando<Order>();
   int _side = 0, _shakes = 0, _gear = 0, _debt = 0;
   bool _meatReady = false, _burnt = false, _filled = false, _last30 = false;
   List<bool> _ready = [];
@@ -112,7 +114,8 @@ class Fx {
     Offset at, [
     Color color = const Color(0xFFFFF4E0),
     double size = 13,
-  ]) => words.add(Word(text, at, color, size));
+    double life = .9,
+  ]) => words.add(Word(text, at, color, size, life));
 
   void _splash(Offset at, Color color, int n, [double power = 1]) {
     for (var i = 0; i < n; i++) {
@@ -138,7 +141,7 @@ class Fx {
     for (final w in words) {
       w.age += dt;
     }
-    words.removeWhere((w) => w.age >= Word.life);
+    words.removeWhere((w) => w.age >= w.life);
 
     final day = game.day;
     final target = day.money.toDouble();
@@ -158,7 +161,20 @@ class Fx {
       sound.play('coin');
     }
     if (game.stage == Stage.day && _day == day) _watch(day);
-    sound.pour(game.stage == Stage.day && day.pouring && day.bowl.broth < 1);
+    final open = game.stage == Stage.day;
+    if (open && _day != day || open && _stage == Stage.title) {
+      _say(
+        DayRules.headline(day.rules.number),
+        const Offset(160, 84),
+        const Color(0xFFFFD27A),
+        19,
+        2.2,
+      );
+      sound.play('group');
+    }
+    sound.loop('pour', open && day.pouring && day.bowl.broth < 1);
+    sound.loop('rain', open && day.rules.rainy);
+    sound.loop('music', game.stage != Stage.title);
 
     _stage = game.stage;
     _gear = game.gear.length;
@@ -173,6 +189,7 @@ class Fx {
     _hadNoodles = b.cooked != null;
     _hadLeek = b.scallion;
     _hadMeat = b.chashu != null;
+    _hadEgg = b.egg;
     _filled = _inLine(b);
     _side = day.grill?.down ?? 0;
     _meatReady = _sideReady(day.grill);
@@ -188,8 +205,7 @@ class Fx {
     _caught = day.caught;
   }
 
-  static bool _inLine(Bowl b) =>
-      (b.broth - Balance.brothLine).abs() <= Balance.brothSlack;
+  static bool _inLine(Bowl b) => (b.broth - b.line).abs() <= Balance.brothSlack;
   static bool _sideReady(Chashu? m) =>
       m != null && m.sides[m.down] >= Balance.meatFrom;
   static bool _potReady(Noodles? p) =>
@@ -275,7 +291,13 @@ class Fx {
         _say('턱!', rim - const Offset(0, 20), gold);
         sound.play('tap');
       }
-      if (b.scallion && !_hadLeek) _sprinkle(b);
+      if (b.egg && !_hadEgg) {
+        _bowlHit = t;
+        _splash(rim, const Color(0xFFFFC04A), 12);
+        _say('톡, 반숙!', rim - const Offset(0, 20), const Color(0xFFFFC04A));
+        sound.play('tap');
+      }
+      if (b.scallion && !_hadLeek) _sprinkle(b, day.rules.egg);
       if (day.pouring) {
         if (_random.nextDouble() < .35) {
           _splash(Offset(163, 140 + (1 - b.broth) * 20), soup, 1, .5);
@@ -297,6 +319,12 @@ class Fx {
       }
       if (c == null) continue;
       if (c != before) sound.play('bell');
+      final asked = _orders[c];
+      _orders[c] = c.order;
+      if (asked != null && asked != c.order && c.receipt == null) {
+        _say('딸꾹! 바꿀래~', at + const Offset(0, 20), const Color(0xFFFFB0C8), 15);
+        sound.play('hic');
+      }
       if (c.bangs > (_bangs[c] ?? 0)) {
         _bangs[c] = c.bangs;
         _say('빨리 안 줘?!', at + const Offset(0, 20), red, 15);
@@ -379,7 +407,7 @@ class Fx {
   }
 
   /// 파를 한 줌 집어 높이서 촤르르 뿌린다.
-  void _sprinkle(Bowl b) {
+  void _sprinkle(Bowl b, bool half) {
     _leekAt = t;
     final top = 140 + (b.broth > .4 ? (1 - b.broth) * 21 : 8.0);
     for (var i = 0; i < 34; i++) {
@@ -387,7 +415,7 @@ class Fx {
       sparks.add(
         Spark(
           SparkKind.leek,
-          Offset(288 + _spread(22), 134 + _spread(12)),
+          Offset((half ? 272 : 288) + _spread(22), 134 + _spread(12)),
           Offset(-82 + _spread(40), -88 + _spread(26)),
           .42 + _random.nextDouble() * .1,
           delay: i * .011,

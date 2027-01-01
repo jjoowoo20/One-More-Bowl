@@ -16,6 +16,15 @@ abstract final class Stall {
   static const bowl = Rect.fromLTWH(128, counterTop, 64, 66);
   static const broth = Rect.fromLTWH(192, counterTop, 64, 66);
   static const scallion = Rect.fromLTWH(256, counterTop, 64, 40);
+
+  /// 계란이 생기면 파 자리를 반씩 나눠 쓴다.
+  static const egg = Rect.fromLTWH(288, counterTop, 32, 40);
+  static Rect scallionAt({required bool egg}) =>
+      egg ? const Rect.fromLTWH(256, counterTop, 32, 40) : scallion;
+
+  /// 미소가 생기면 육수 솥이 둘이 된다. 왼쪽이 쇼유.
+  static const shoyuHalf = Rect.fromLTWH(192, counterTop, 32, 66);
+  static const misoHalf = Rect.fromLTWH(224, counterTop, 32, 66);
   static const trash = Rect.fromLTWH(256, 154, 64, 26);
 
   static const button = Rect.fromLTWH(110, 138, 100, 22);

@@ -2,7 +2,7 @@
 abstract final class Balance {
   // 하루
   static const dayLength = 180.0;
-  static const arrivalEvery = 13.0;
+  static const arrivalEvery = 15.0;
   static const seats = 3;
   static const lastDay = 7;
 
@@ -32,10 +32,18 @@ abstract final class Balance {
   static const brothLine = 0.8;
   static const brothSlack = 0.08;
 
+  /// 미소는 선이 더 낮다. 쇼유 버릇대로 부으면 넘친다.
+  static const misoLine = 0.6;
+
   // 돈
   static const price = 8000;
   static const studentPrice = 6000;
   static const faultCost = 2000;
+
+  // 손이 더 가는 주문은 값도 더 받는다
+  static const chashuPrice = 2000;
+  static const eggPrice = 1000;
+  static const misoPrice = 1000;
   static const tip = 2000;
 
   /// 완벽한 그릇이 이어질 때마다 붙는 돈과, 더 붙는 횟수의 끝.
@@ -45,15 +53,19 @@ abstract final class Balance {
   /// 이 시간 안에 완벽하게 내면 더 받는다.
   static const quickWithin = 15.0;
   static const quickBonus = 500;
-  static const debt = 500000;
+  static const debt = 650000;
 
   // 밤 상점
   static const potCost = 60000;
   static const warmBowlCost = 40000;
-  static const chairCost = 80000;
+  static const chairCost = 60000;
 
-  /// 의자를 사면 손님이 이만큼 자주 온다.
-  static const arrivalWithChair = 10.0;
+  /// 의자를 사면 손님이 조금 더 자주 오고, 편해서 더 오래 기다린다.
+  static const arrivalWithChair = 13.5;
+  static const chairPatience = 1.35;
+
+  /// 보온 그릇은 끝까지 따뜻해서 팁이 더 붙는다.
+  static const warmTip = 1000;
 
   // 진상: 참을성이 짧고, 상을 내리쳐 옆 손님을 조급하게 하고, 먹고 튄다
   static const rudePatience = 30.0;
@@ -62,6 +74,20 @@ abstract final class Balance {
   static const runTime = 2.6;
   static const catchBonus = 3000;
 
+  // 할아버지: 오래 기다려 주지만 면 익힘에 깐깐하고, 마음에 들면 팁이 후하다
+  static const grandpaPatience = 70.0;
+  static const grandpaSlack = 0.6;
+  static const grandpaTip = 5000;
+
+  // 취객: 기다리다 주문을 한 번 바꾼다
+  static const drunkChangeFrom = 5.0;
+  static const drunkChangeTo = 11.0;
+
+  // 비 오는 날(5일차)은 손님이 뜸하고 팁이 두 배, 마지막 날은 몰려온다
+  static const rainySpacing = 1.35;
+  static const rainyTip = 2;
+  static const rushSpacing = 0.75;
+
   // 단체: 한꺼번에 와서, 모두 받아 내면 보너스
   static const groupSize = 3;
   static const groupBonus = 5000;
@@ -69,5 +95,9 @@ abstract final class Balance {
   // 확률 0..1
   static const scallionChance = .75;
   static const chashuChance = .5;
-  static const studentChance = .4;
+  static const studentChance = .3;
+  static const grandpaChance = .2;
+  static const drunkChance = .25;
+  static const eggChance = .45;
+  static const misoChance = .45;
 }

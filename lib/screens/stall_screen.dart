@@ -33,6 +33,7 @@ class _StallScreenState extends State<StallScreen>
   late final _fx = Fx(widget.sound ?? StallSound());
   final _frame = ValueNotifier(0);
   late final Ticker _ticker;
+  late final AppLifecycleListener _life;
   Duration _last = Duration.zero;
   int? _pointer;
 
@@ -47,6 +48,8 @@ class _StallScreenState extends State<StallScreen>
   void initState() {
     super.initState();
     PaintingBinding.instance.systemFonts.addListener(StallPainter.forgetText);
+    // 다른 탭이나 창으로 가면 음악도 쉰다.
+    _life = AppLifecycleListener(onHide: _fx.sound.hush);
     _ticker = createTicker((now) {
       final dt = (now - _last).inMicroseconds / 1e6;
       _last = now;
@@ -63,6 +66,7 @@ class _StallScreenState extends State<StallScreen>
     PaintingBinding.instance.systemFonts.removeListener(
       StallPainter.forgetText,
     );
+    _life.dispose();
     _ticker.dispose();
     _frame.dispose();
     super.dispose();
@@ -98,7 +102,13 @@ class _StallScreenState extends State<StallScreen>
     } else if (Stall.bowl.contains(at)) {
       if (!_day.bowl.isEmpty) _hand.held = Held.bowl;
     } else if (Stall.broth.contains(at)) {
-      _day.pouring = true;
+      _day
+        ..ladle = _day.rules.miso && Stall.misoHalf.contains(at)
+            ? Soup.miso
+            : Soup.shoyu
+        ..pouring = true;
+    } else if (_day.rules.egg && Stall.egg.contains(at)) {
+      _day.addEgg();
     } else if (Stall.scallion.contains(at)) {
       _day.addScallion();
     } else {

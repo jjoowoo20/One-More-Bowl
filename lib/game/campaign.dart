@@ -8,8 +8,8 @@ import 'ramen_day.dart';
 
 enum Gear {
   pot('솥 추가', '면을 두 군데서 삶는다', Balance.potCost),
-  warmBowl('보온 그릇', '면이 늦게 분다 (3일차부터)', Balance.warmBowlCost),
-  chair('의자 추가', '자리가 늘고 손님이 자주 온다', Balance.chairCost);
+  warmBowl('보온 그릇', '면이 늦게 불고 팁 +1,000원', Balance.warmBowlCost),
+  chair('의자 추가', '한 자리 더, 더 오래 기다린다', Balance.chairCost);
 
   const Gear(this.label, this.effect, this.cost);
   final String label, effect;

@@ -65,7 +65,7 @@ class StallPainter extends CustomPainter {
 
   /// 움직이지 않는 배경. 날마다 한 번만 그린다.
   static ui.Picture? _still, _stillCounter;
-  static (int, bool)? _stillKey;
+  static (int, int)? _stillKey;
 
   /// 웹은 한글 글꼴을 나중에 받아 오므로, 도착하면 글자를 새로 짜야 한다.
   static void forgetText() {
@@ -140,7 +140,7 @@ class StallPainter extends CustomPainter {
     canvas.scale(size.width / Stall.width);
     canvas.translate(fx.shake.dx, fx.shake.dy);
 
-    final key = (day.seats.length, day.rules.chashu);
+    final key = (day.seats.length, day.rules.number);
     if (_still == null || _stillKey != key) {
       _still?.dispose();
       _stillCounter?.dispose();
@@ -161,6 +161,12 @@ class StallPainter extends CustomPainter {
 
     _bulbs();
     _passersby();
+    if (day.rules.rainy) {
+      _c.save();
+      _c.clipRect(const Rect.fromLTWH(0, 14, 320, 97));
+      _rain();
+      _c.restore();
+    }
     _queue();
     for (var i = 0; i < day.seats.length; i++) {
       final c = day.seats[i];
@@ -214,7 +220,7 @@ class StallPainter extends CustomPainter {
         _fill(const Color(0x99FFFFFF)),
       );
     }
-    _moon();
+    if (!day.rules.rainy) _moon();
     // 먼 건물
     const far = [44.0, 54.0, 38.0, 50.0, 42.0, 56.0, 40.0, 52.0];
     for (var i = 0; i < far.length; i++) {
@@ -266,6 +272,9 @@ class StallPainter extends CustomPainter {
           ..quadraticBezierTo(160, a + sag, 320, a - 2),
         _line(const Color(0xCC100D20), .7),
       );
+    }
+    if (day.rules.rainy) {
+      _c.drawRect(all, _fill(const Color(0x66243A5C)));
     }
     _awning();
     // 길바닥에 깔린 따뜻한 빛
@@ -347,26 +356,33 @@ class StallPainter extends CustomPainter {
     const skin = Color(0xFFF6CFA8), skinDark = Color(0xFFE2A982);
     final student = c.kind == Kind.student;
     final rude = c.kind == Kind.rude;
+    final grandpa = c.kind == Kind.grandpa, drunk = c.kind == Kind.drunk;
     final suit = rude
         ? const Color(0xFF8E2F6B)
         : student
         ? const Color(0xFFEBA04A)
+        : grandpa
+        ? const Color(0xFF7C8A5E)
         : suits[c.look % 3];
     final dark = Color.lerp(suit, _ink, .45)!;
-    final hair = hairs[(c.look ~/ 2) % 3];
+    final hair = grandpa ? const Color(0xFFDAD6CE) : hairs[(c.look ~/ 2) % 3];
     final eating = c.receipt != null && !running;
     final happy = eating && c.receipt!.faults.isEmpty;
     final angry = !eating && !running && (rude || c.patienceLeft < .3);
     final sway = eating
         ? math.sin(c.ate * 7) * .9
-        : math.sin(fx.t * 1.6 + c.look) * .35;
+        : math.sin(fx.t * (drunk ? 2.6 : 1.6) + c.look) * (drunk ? 2.4 : .35);
 
     // 아래에서 쑥 올라와 앉고, 다 먹으면 내려간다.
     final rise = running ? 1.0 : _presence(c);
     _c.save();
     _c.translate(0, (1 - rise) * 52);
     if (running) _c.translate(0, -math.sin(fx.t * 17).abs() * 7);
-    final style = rude ? 3 : (c.look * 5 + (student ? 1 : 0)) % 4;
+    final style = grandpa
+        ? 0
+        : rude
+        ? 3
+        : (c.look * 5 + (student ? 1 : 0)) % 4;
     if (style == 2) {
       _round(Rect.fromLTWH(x - 14, 68, 28, 28), 9, _fill(hair));
     }
@@ -548,6 +564,8 @@ class StallPainter extends CustomPainter {
     _c.restore();
 
     if (rude) _rudeLook(x, sway);
+    if (grandpa) _grandpaLook(x, sway);
+    if (drunk) _drunkLook(x, sway);
     if (c.group != null) _headband(x, sway);
     if (eating) {
       _c.drawPath(
@@ -637,23 +655,31 @@ class StallPainter extends CustomPainter {
       return;
     }
     final o = c.order;
+    final soup = day.rules.miso ? o.soup.label : '쇼유';
+    final big = o.portions > 1;
     _text(
-      '${o.portions > 1 ? '곱빼기' : '쇼유'} · ${o.firmness.label}',
+      '${big ? (day.rules.miso ? '$soup 곱빼기' : '곱빼기') : soup}'
+      ' · ${o.firmness.label}',
       x,
-      top + 2.5,
-      size: 9,
-      color: _ink,
+      top + (big && day.rules.miso ? 3.4 : 2.5),
+      size: big && day.rules.miso ? 7.8 : 9,
+      color: o.soup == Soup.miso ? const Color(0xFFB4640A) : _ink,
       align: .5,
     );
-    final (toppings, color) = switch ((o.scallion, o.chashu)) {
+    final names = [if (o.scallion) '파', if (o.chashu) '차슈', if (o.egg) '계란'];
+    final (toppings, color) = switch (names.length) {
       _ when !day.rules.chashu =>
         o.scallion ? ('파 올려서', _greenText) : ('파 빼고', _red),
-      (true, true) => ('파 + 차슈', _greenText),
-      (true, false) => ('파만', _greenText),
-      (false, true) => ('차슈만', _greenText),
-      (false, false) => ('토핑 없이', _red),
+      0 => ('토핑 없이', _red),
+      1 => ('${names.first}만', _greenText),
+      2 => (names.join(' + '), _greenText),
+      _ => ('전부 다!', _greenText),
     };
-    final icons = [if (o.scallion || !day.rules.chashu) 0, if (o.chashu) 1];
+    final icons = [
+      if (o.scallion || !day.rules.chashu) 0,
+      if (o.chashu) 1,
+      if (o.egg) 2,
+    ];
     final wide = _width(toppings, 8) + icons.length * 10;
     var ix = x - wide / 2 + 4;
     for (final icon in icons) {
@@ -668,6 +694,8 @@ class StallPainter extends CustomPainter {
             _line(_red, 1.1),
           );
         }
+      } else if (icon == 2) {
+        _eggHalf(at.dx, at.dy, .7);
       } else {
         _meat(at.dx, at.dy, Chashu()..sides.setAll(0, [4, 4]), .4);
       }
@@ -740,8 +768,17 @@ class StallPainter extends CustomPainter {
     if (grill) _panel(Stall.grill);
     _panel(Stall.potArea);
     _panel(Stall.bowl);
-    _panel(Stall.broth);
-    _panel(Stall.scallion);
+    if (day.rules.miso) {
+      _panel(Stall.shoyuHalf);
+      _panel(Stall.misoHalf);
+    } else {
+      _panel(Stall.broth);
+    }
+    _panel(Stall.scallionAt(egg: day.rules.egg));
+    if (day.rules.egg) {
+      _panel(Stall.egg);
+      _eggTray();
+    }
     _panel(Stall.trash);
     final seats = day.seats.length;
     for (var i = 0; i + 1 < seats; i++) {
@@ -792,9 +829,21 @@ class StallPainter extends CustomPainter {
       );
     }
 
-    _brothPot();
-    _tag('육수', 196, 117.5);
+    if (day.rules.miso) {
+      _brothPot(Soup.shoyu, 208, 12);
+      _brothPot(Soup.miso, 240, 12);
+    } else {
+      _brothPot(Soup.shoyu, 224, 23);
+    }
+    if (day.pouring) _ladle(_soupColors(day.ladle).first);
+    if (day.rules.miso) {
+      _tag('쇼유', 194.5, 117.5);
+      _tag('미소', 226.5, 117.5);
+    } else {
+      _tag('육수', 196, 117.5);
+    }
     _tag('파', 260, 117.5);
+    if (day.rules.egg) _tag('계란', 290.5, 117.5);
 
     // 버리는 통
     const bin = Rect.fromLTWH(294, 163, 15, 13);
@@ -994,56 +1043,62 @@ class StallPainter extends CustomPainter {
     );
   }
 
-  void _brothPot() {
-    _vessel(224, 23, 144, 164);
+  static List<Color> _soupColors(Soup? soup) => switch (soup) {
+    Soup.miso => const [Color(0xFFF0BE72), Color(0xFFB87B34)],
+    Soup.mixed => const [Color(0xFF8F8052), Color(0xFF4C4428)],
+    _ => const [Color(0xFFCB7B3B), Color(0xFF7E3B18)],
+  };
+
+  void _brothPot(Soup kind, double x, double half) {
+    final colors = _soupColors(kind), lip = half * .26;
+    _vessel(x, half, 144, 164);
     final soup = Rect.fromCenter(
-      center: const Offset(224, 144),
-      width: 44,
-      height: 11.6,
+      center: Offset(x, 144),
+      width: half * 2 - 2,
+      height: lip * 2 - .4,
     );
-    _c.drawOval(
-      soup,
-      _shade(soup, const [Color(0xFF7E3B18), Color(0xFFC9793A)]),
-    );
+    _c.drawOval(soup, _shade(soup, [colors.last, colors.first]));
     for (var i = 0; i < 6; i++) {
       _oval(
-        211 + i * 5.2,
-        143 + math.sin(i * 2.3) * 2.6,
-        1.7,
-        .9,
-        _line(const Color(0xAAFFD08A), .5),
+        x + (i - 2.5) * half * .23,
+        143.4 + math.sin(i * 2.3) * lip * .42,
+        half * .075,
+        lip * .15,
+        _line(const Color(0xAAFFE0A8), .5),
       );
     }
-    _steam(224, 139, 1.1);
-    if (day.pouring) {
-      // 국자로 붓는 줄기
+    _steam(x, 139, half > 15 ? 1.1 : .75);
+    if (!day.pouring || day.ladle != kind) {
       _c.drawLine(
-        const Offset(175, 129),
-        const Offset(187, 113),
-        _line(const Color(0xFFC9CED9), 1.8),
-      );
-      _c.drawPath(
-        Path()
-          ..moveTo(165, 134)
-          ..quadraticBezierTo(163.2, 138, 163.5, 146),
-        _line(const Color(0xFFC9793A), 2.6),
-      );
-      const cup = Rect.fromLTWH(164, 127, 13, 9);
-      _c.drawArc(
-        cup,
-        0,
-        math.pi,
-        true,
-        _shade(cup, const [Color(0xFFE2E6EE), Color(0xFF7C8291)]),
-      );
-      _oval(170.5, 131.5, 6.5, 1.8, _fill(const Color(0xFFC9793A)));
-    } else {
-      _c.drawLine(
-        const Offset(233, 143),
-        const Offset(241, 121),
+        Offset(x + half * .4, 143),
+        Offset(x + half * .72, 129),
         _line(const Color(0xFFC9CED9), 1.8),
       );
     }
+  }
+
+  void _ladle(Color color) {
+    // 국자로 붓는 줄기
+    _c.drawLine(
+      const Offset(175, 129),
+      const Offset(187, 113),
+      _line(const Color(0xFFC9CED9), 1.8),
+    );
+    _c.drawPath(
+      Path()
+        ..moveTo(165, 134)
+        ..quadraticBezierTo(163.2, 138, 163.5, 146),
+      _line(color, 2.6),
+    );
+    const cup = Rect.fromLTWH(164, 127, 13, 9);
+    _c.drawArc(
+      cup,
+      0,
+      math.pi,
+      true,
+      _shade(cup, const [Color(0xFFE2E6EE), Color(0xFF7C8291)]),
+    );
+    _oval(170.5, 131.5, 6.5, 1.8, _fill(color));
   }
 
   static const _leek = [
@@ -1057,14 +1112,17 @@ class StallPainter extends CustomPainter {
   }
 
   void _scallionTray() {
-    const r = Rect.fromLTWH(275, 123, 39, 25);
+    final half = day.rules.egg;
+    final r = half
+        ? const Rect.fromLTWH(258.5, 131, 27, 19)
+        : const Rect.fromLTWH(275, 123, 39, 25);
     _round(r.shift(const Offset(0, 1.5)), 4, _fill(const Color(0x66000000)));
     _round(r, 4, _shade(r, const [Color(0xFFDDE1EA), Color(0xFF9DA3B2)]));
     _round(r.deflate(2), 3, _fill(const Color(0xFF3B5A3A)));
-    for (var i = 0; i < 48; i++) {
+    for (var i = 0; i < (half ? 24 : 48); i++) {
       _ring(
-        280 + (i * 17 % 30).toDouble(),
-        127.5 + (i * 11 % 17).toDouble(),
+        r.left + 5 + (i * 17 % (r.width - 9)),
+        r.top + 4.5 + (i * 7 % (r.height - 8)),
         i,
       );
     }
@@ -1200,7 +1258,7 @@ class StallPainter extends CustomPainter {
     final level = y + (1 - b.broth) * depth;
     if (b.broth > 0) {
       final r = Rect.fromLTRB(x - 24, level, x + 24, y + depth + 2);
-      _c.drawRect(r, _shade(r, const [Color(0xFFCB7B3B), Color(0xFF7E3B18)]));
+      _c.drawRect(r, _shade(r, _soupColors(b.soup)));
     }
     if (b.cooked != null) {
       final top = b.portions > 1 ? 4.5 : 8.0;
@@ -1228,6 +1286,7 @@ class StallPainter extends CustomPainter {
         : b.cooked != null
         ? (b.portions > 1 ? 4.5 : 8.0)
         : 17.0;
+    if (b.egg) _eggHalf(x - 11, y + surface - .5, .95);
     final m = b.chashu;
     if (m != null) _meat(x + 8, y + surface + .5, m, .85);
     if (b.scallion) {
@@ -1236,7 +1295,7 @@ class StallPainter extends CustomPainter {
       }
     }
     // 육수 선
-    const line = (1 - Balance.brothLine) * depth;
+    final line = (1 - b.line) * depth;
     for (var dx = -20.0; dx < 20; dx += 4) {
       _c.drawLine(
         Offset(x + dx, y + line),
@@ -1461,20 +1520,28 @@ class StallPainter extends CustomPainter {
         '번 돈 ${won(day.money)} · 대접 ${day.served}명 · 놓침 ${day.lost}명'
         '${day.escaped > 0 ? ' · 먹튀 ${day.escaped}명' : ''}',
         160,
-        38,
-        size: 9,
+        37,
+        size: 8.5,
         align: .5,
       );
       _text(
         '실수  면 ${n(Fault.noodle)} · 육수 ${n(Fault.broth)} · '
         '토핑 ${n(Fault.topping)}',
         160,
-        52,
-        size: 8,
+        47.5,
+        size: 7.5,
         color: _muted,
         align: .5,
       );
     }
+    _text(
+      '내일 · ${DayRules.headline(game.number + 1)}',
+      160,
+      57,
+      size: 8,
+      color: _gold,
+      align: .5,
+    );
     for (final g in Gear.values) {
       final r = Stall.shopRow(g.index);
       final over = hand.mouse && r.contains(hand.at);

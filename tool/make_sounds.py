@@ -45,7 +45,7 @@ def noise(sec, decay, low, high, attack=.004):
 def save(name, buf, peak=.8):
     top = max(abs(v) for v in buf) or 1
     tail = min(200, len(buf))
-    if name != 'pour':
+    if name not in ('pour', 'rain', 'music'):
         for k in range(tail):
             buf[-1 - k] *= k / tail
     with wave.open(os.path.join(OUT, name + '.wav'), 'wb') as w:
@@ -139,6 +139,63 @@ b = silence(.9)                                    # 단체 등장
 for at, f in ((0, 523), (.13, 523), (.26, 784)):
     add(b, at, tone(f, .5, 5, harmonics=(1, .6, .4, .2)), .6)
 save('group', b, .6)
+
+b = silence(.4)                                    # 취객 딸꾹
+add(b, 0, tone(330, .1, 18, 760, (1, .5)), .9)
+add(b, .16, tone(240, .2, 12, 200, (1, .5)), .5)
+save('hic', b, .6)
+
+
+def seamless(raw, n, f):
+    """끝과 처음을 겹쳐 이어 붙인 자리가 들리지 않게 한다."""
+    out = raw[:n]
+    for k in range(f):
+        u = k / f
+        out[k] = raw[k] * u + raw[n + k] * (1 - u)
+    return out
+
+
+raw = noise(5.0, 0, 700, 6000)                     # 빗소리
+for i in range(420):
+    add(raw, random.uniform(0, 4.9), noise(.03, 120, 1500, 7000), random.uniform(.3, 1.2))
+save('rain', seamless(raw, int(SR * 4.2), int(SR * .5)), .4)
+
+# 배경음악: 밤 골목에 어울리는 느린 다섯 음계 뜯는 소리
+BEAT = 60 / 84
+CHORDS = [(57, 64, 67, 72), (53, 60, 64, 69), (48, 55, 64, 67), (55, 62, 65, 71)]
+MELODY = [
+    [(0, 76), (1.5, 74), (2, 72), (3, 69)],
+    [(0, 72), (1, 69), (2.5, 67)],
+    [(0, 67), (1, 69), (1.5, 72), (3, 76)],
+    [(0, 74), (2, 71), (3, 67)],
+    [(0, 76), (.5, 79), (1.5, 76), (3, 74)],
+    [(0, 72), (1.5, 74), (2, 76)],
+    [(0, 79), (1, 76), (2, 74), (3, 72)],
+    [(0, 74), (1.5, 71), (2.5, 69)],
+]
+
+
+def hz(note):
+    return 440 * 2 ** ((note - 69) / 12)
+
+
+n = int(SR * BEAT * 32)
+raw = [0.0] * (n + SR * 2)
+for bar in range(8):
+    start = bar * 4 * BEAT
+    chord = CHORDS[bar % 4]
+    for hit in (0, 2.5):
+        add(raw, start + hit * BEAT, tone(hz(chord[0] - 12), 1.1, 2.6, harmonics=(1, .35)), .55)
+    for i, step in enumerate((.5, 1, 1.5, 2, 3, 3.5)):
+        add(raw, start + step * BEAT, tone(hz(chord[1 + i % 3]), .7, 5, harmonics=(1, .25)), .2)
+    for at, note in MELODY[bar]:
+        add(raw, start + at * BEAT, tone(hz(note), 1.2, 3.4, harmonics=(1, .45, .2, .1)), .42)
+    for beat in range(4):
+        add(raw, start + (beat + .5) * BEAT, noise(.06, 60, 4000, 9000), .1)
+# 끝에서 남은 울림은 처음으로 넘긴다
+for k in range(n, len(raw)):
+    raw[k - n] += raw[k]
+save('music', raw[:n], .7)
 
 # 육수 붓기: 이어 붙여도 티 나지 않게 앞뒤를 섞는다
 n = int(SR * 1.2)

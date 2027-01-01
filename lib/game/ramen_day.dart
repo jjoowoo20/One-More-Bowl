@@ -31,10 +31,34 @@ class DayRules {
   bool get chashu => number >= 2;
   bool get students => number >= 2;
   bool get soggy => number >= 3;
+  bool get egg => number >= 3;
+  bool get grandpas => number >= 3;
+  bool get miso => number >= 4;
+  bool get rainy => number == 5;
+  bool get drunks => number >= 6;
+  bool get rush => number >= Balance.lastDay;
+
+  int get tipTimes => rainy ? Balance.rainyTip : 1;
+
+  /// 그날 새로 나오는 것.
+  static String headline(int number) => switch (number) {
+    1 => '쇼유 라멘 개시!',
+    2 => '차슈와 배고픈 학생들',
+    3 => '계란, 깐깐한 할아버지',
+    4 => '미소 라멘 개시!',
+    5 => '비 오는 날, 팁 두 배',
+    6 => '취객 주의!',
+    _ => '마지막 날, 손님 폭주!',
+  };
 
   int get seats => Balance.seats + (chair ? 1 : 0);
   double get arrivalEvery =>
-      chair ? Balance.arrivalWithChair : Balance.arrivalEvery;
+      (chair ? Balance.arrivalWithChair : Balance.arrivalEvery) *
+      (rainy
+          ? Balance.rainySpacing
+          : rush
+          ? Balance.rushSpacing
+          : 1);
   double get soggyAfter =>
       warmBowl ? Balance.soggyAfterWarm : Balance.soggyAfter;
 }
@@ -42,10 +66,35 @@ class DayRules {
 enum Kind {
   office(Balance.price),
   student(Balance.studentPrice),
-  rude(Balance.price);
+  grandpa(
+    Balance.price,
+    patience: Balance.grandpaPatience,
+    slack: Balance.grandpaSlack,
+    tip: Balance.grandpaTip,
+  ),
+  drunk(Balance.price),
+  rude(Balance.price, patience: Balance.rudePatience);
 
-  const Kind(this.price);
-  final int price;
+  const Kind(
+    this.price, {
+    this.patience = Balance.patience,
+    this.slack = Balance.cookSlack,
+    this.tip = Balance.tip,
+  });
+  final int price, tip;
+  final double patience, slack;
+}
+
+enum Soup {
+  shoyu('쇼유', Balance.brothLine),
+  miso('미소', Balance.misoLine),
+
+  /// 둘을 섞어 버린 것.
+  mixed('짬뽕', Balance.brothLine);
+
+  const Soup(this.label, this.line);
+  final String label;
+  final double line;
 }
 
 class Order {
@@ -53,10 +102,19 @@ class Order {
     this.firmness, {
     required this.scallion,
     this.chashu = false,
+    this.egg = false,
+    this.soup = Soup.shoyu,
     this.portions = 1,
   });
+  final Soup soup;
+
+  /// 기본 값에 더 받는 돈.
+  int get extra =>
+      (chashu ? Balance.chashuPrice : 0) +
+      (egg ? Balance.eggPrice : 0) +
+      (soup == Soup.miso ? Balance.misoPrice : 0);
   final Firmness firmness;
-  final bool scallion, chashu;
+  final bool scallion, chashu, egg;
 
   /// 면 몇 덩이. 곱빼기는 2.
   final int portions;
@@ -95,15 +153,16 @@ class Receipt {
     this.comment, {
     this.price = Balance.price,
     this.bonus = 0,
+    this.tip = Balance.tip,
   });
-  final int price, bonus;
+  final int price, bonus, tip;
   final Set<Fault> faults;
   final String comment;
 
   int get paid =>
       price -
       faults.length * Balance.faultCost +
-      (faults.isEmpty ? Balance.tip : 0) +
+      (faults.isEmpty ? tip : 0) +
       bonus;
 }
 
@@ -131,10 +190,15 @@ class Customer {
 
   /// 진상이 상을 내리친 횟수.
   int bangs = 0;
-  double get patience =>
-      kind == Kind.rude ? Balance.rudePatience : Balance.patience;
+  double get patience => kind.patience * comfort;
+
+  /// 의자가 편하면 1보다 크다.
+  double comfort = 1;
+
+  /// 취객이 주문을 바꿀 시각. 바꾸지 않으면 null.
+  double? changeAt;
   final Kind kind;
-  final Order order;
+  Order order;
 
   /// 겉모습 번호.
   final int look;
@@ -152,20 +216,34 @@ class Bowl {
   double broth = 0;
   int portions = 1;
   bool scallion = false;
+  bool egg = false;
   Chashu? chashu;
+  Soup? soup;
+
+  double get line => (soup ?? Soup.shoyu).line;
+
+  void pour(Soup s, double amount) {
+    soup = soup == null || soup == s ? s : Soup.mixed;
+    broth = min(1, broth + amount);
+  }
 
   /// 면을 담고 지난 시간과, 그래서 불었는지.
   double rested = 0;
   bool soggy = false;
 
   bool get isEmpty =>
-      cooked == null && broth == 0 && !scallion && chashu == null;
+      cooked == null && broth == 0 && !scallion && !egg && chashu == null;
 
-  Receipt judge(Order order, [int price = Balance.price]) {
+  Receipt judge(
+    Order order, [
+    int price = Balance.price,
+    double slack = Balance.cookSlack,
+    int tip = Balance.tip,
+  ]) {
     final faults = <Fault>{};
     final comments = <String>[];
     final off = (cooked ?? 0) - order.firmness.seconds;
-    if (off.abs() > Balance.cookSlack) {
+    if (off.abs() > slack) {
       faults.add(Fault.noodle);
       comments.add(off < 0 ? '면이 덜 익었어' : '면이 퍼졌어');
     } else if (!drained) {
@@ -178,14 +256,24 @@ class Bowl {
       faults.add(Fault.noodle);
       comments.add(portions < order.portions ? '곱빼기인데?' : '너무 많아');
     }
-    final level = broth - Balance.brothLine;
-    if (level.abs() > Balance.brothSlack) {
+    final level = broth - line;
+    if (soup == Soup.mixed) {
+      faults.add(Fault.broth);
+      comments.add('국물이 섞였어');
+    } else if (soup != null && soup != order.soup) {
+      faults.add(Fault.broth);
+      comments.add('${order.soup.label} 시켰는데');
+    } else if (level.abs() > Balance.brothSlack) {
       faults.add(Fault.broth);
       comments.add(level < 0 ? '국물이 모자라' : '국물이 넘쳐');
     }
     if (scallion != order.scallion) {
       faults.add(Fault.topping);
       comments.add(scallion ? '파 빼랬는데' : '파가 없네');
+    }
+    if (egg != order.egg) {
+      faults.add(Fault.topping);
+      comments.add(egg ? '계란 안 시켰어' : '계란이 없네');
     }
     final meat = chashu;
     if ((meat != null) != order.chashu || (meat != null && !meat.good)) {
@@ -204,6 +292,7 @@ class Bowl {
       faults,
       comments.isEmpty ? '딱 좋아!' : comments.first,
       price: price,
+      tip: tip,
     );
   }
 }
@@ -265,6 +354,9 @@ class RamenDay {
   /// 불판 위의 차슈와 손에 든 차슈.
   Chashu? grill, meat;
   bool pouring = false;
+
+  /// 지금 들고 있는 국자.
+  Soup ladle = Soup.shoyu;
   int _arrived = 0, _looks = 0;
 
   /// 오늘 올 진상과 단체의 시각.
@@ -282,6 +374,7 @@ class RamenDay {
       _rudeAt.add(_random.nextBool() ? early : late);
     }
     _groupAt.add(74 + _random.nextDouble() * 30);
+    if (rules.rush) _groupAt.add(135 + _random.nextDouble() * 10);
   }
 
   void _surprise() {
@@ -333,7 +426,7 @@ class RamenDay {
       bowl.soggy = bowl.rested > rules.soggyAfter;
     }
     if (pouring) {
-      bowl.broth = min(1, bowl.broth + Balance.pourPerSecond * dt);
+      bowl.pour(ladle, Balance.pourPerSecond * dt);
     }
 
     for (var i = 0; i < seats.length; i++) {
@@ -347,6 +440,11 @@ class RamenDay {
         }
       } else {
         c.waited += dt;
+        final changeAt = c.changeAt;
+        if (changeAt != null && c.waited >= changeAt) {
+          c.changeAt = null;
+          c.order = _changed(c.order);
+        }
         if (c.kind == Kind.rude &&
             c.waited >= (c.bangs + 1) * Balance.bangEvery) {
           c.bangs++;
@@ -398,20 +496,51 @@ class RamenDay {
 
   bool _chance(double p) => _random.nextDouble() < p;
 
+  /// 면 익힘은 두고 국물이나 토핑을 바꾼다.
+  Order _changed(Order o) {
+    final what = _random.nextInt(3);
+    return Order(
+      o.firmness,
+      scallion: what == 0 ? !o.scallion : o.scallion,
+      chashu: o.chashu,
+      egg: what == 1 ? !o.egg : o.egg,
+      soup: what == 2 ? (o.soup == Soup.miso ? Soup.shoyu : Soup.miso) : o.soup,
+      portions: o.portions,
+    );
+  }
+
+  Kind _anyone() {
+    if (rules.drunks && _chance(Balance.drunkChance)) return Kind.drunk;
+    if (rules.grandpas && _chance(Balance.grandpaChance)) return Kind.grandpa;
+    if (rules.students && _chance(Balance.studentChance)) return Kind.student;
+    return Kind.office;
+  }
+
   Customer _newCustomer({Kind? kind, Group? group, Firmness? firmness}) {
-    final student =
-        kind == null && rules.students && _chance(Balance.studentChance);
-    return Customer(
+    final who = kind ?? _anyone();
+    final c = Customer(
       Order(
         firmness ?? Firmness.values[_random.nextInt(Firmness.values.length)],
         scallion: _chance(Balance.scallionChance),
         chashu: rules.chashu && _chance(Balance.chashuChance),
-        portions: student ? 2 : 1,
+        egg: rules.egg && _chance(Balance.eggChance),
+        soup: rules.miso && _chance(Balance.misoChance)
+            ? Soup.miso
+            : Soup.shoyu,
+        portions: who == Kind.student ? 2 : 1,
       ),
       _looks++,
-      kind ?? (student ? Kind.student : Kind.office),
+      who,
       group,
     );
+    if (rules.chair) c.comfort = Balance.chairPatience;
+    if (who == Kind.drunk) {
+      c.changeAt =
+          Balance.drunkChangeFrom +
+          _random.nextDouble() *
+              (Balance.drunkChangeTo - Balance.drunkChangeFrom);
+    }
+    return c;
   }
 
   /// 빈 솥에 넣거나, 곱빼기가 있는 날이면 한 덩이 더 넣는다.
@@ -498,10 +627,22 @@ class RamenDay {
     if (phase == Phase.open) bowl.scallion = true;
   }
 
+  void addEgg() {
+    if (phase == Phase.open && rules.egg) bowl.egg = true;
+  }
+
   bool serve(int seat) {
     final c = seats[seat];
     if (c == null || c.receipt != null || bowl.cooked == null) return false;
-    final receipt = c.receipt = _reward(c, bowl.judge(c.order, c.kind.price));
+    final receipt = c.receipt = _reward(
+      c,
+      bowl.judge(
+        c.order,
+        c.kind.price + c.order.extra,
+        c.kind.slack,
+        (c.kind.tip + (rules.warmBowl ? Balance.warmTip : 0)) * rules.tipTimes,
+      ),
+    );
     // 진상은 먹고 나서 튀므로, 잡아야 돈을 받는다.
     if (c.kind != Kind.rude) money += receipt.paid;
     served++;
@@ -528,8 +669,13 @@ class RamenDay {
     final quick = c.waited <= Balance.quickWithin;
     return Receipt(
       r.faults,
-      quick ? '벌써 나왔어?!' : r.comment,
+      c.kind == Kind.grandpa
+          ? '옛날 그 맛이야'
+          : quick
+          ? '벌써 나왔어?!'
+          : r.comment,
       price: r.price,
+      tip: r.tip,
       bonus:
           min(combo - 1, Balance.comboMax) * Balance.comboStep +
           (quick ? Balance.quickBonus : 0),
@@ -553,7 +699,7 @@ class RamenDay {
     }
     if (bowl.soggy) return '면이 불었다! 그릇을 버리고 다시';
     if (bowl.cooked != null) {
-      if (bowl.broth < Balance.brothLine - Balance.brothSlack) {
+      if (bowl.broth < bowl.line - Balance.brothSlack) {
         return '육수를 꾹 눌러 그릇의 선까지';
       }
       return rules.chashu ? '주문대로 토핑을 올리고, 그릇을 손님에게' : '주문대로 파를 올리고, 그릇을 손님에게';

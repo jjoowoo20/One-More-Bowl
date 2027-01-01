@@ -278,7 +278,7 @@ extension _Decor on StallPainter {
 
   void _words() {
     for (final w in fx.words) {
-      final k = w.age / Word.life;
+      final k = w.age / w.life;
       // 톡 튀어나와 살짝 떠오르다 사라진다.
       final pop = w.age < .12
           ? w.age / .12 * 1.3
@@ -352,6 +352,93 @@ extension _Decor on StallPainter {
           _line(_paper, .8),
         );
       }
+    }
+  }
+
+  void _eggHalf(double x, double y, double k) {
+    _oval(x, y + 1 * k, 6.4 * k, 4.6 * k, _fill(const Color(0xFFD9B58C)));
+    _oval(x, y, 6.4 * k, 4.4 * k, _fill(const Color(0xFFFFFAF0)));
+    _oval(x, y, 3.5 * k, 2.5 * k, _fill(const Color(0xFFF59A2C)));
+    _oval(
+      x - 1 * k,
+      y - .8 * k,
+      1.1 * k,
+      .7 * k,
+      _fill(const Color(0xAAFFE0A0)),
+    );
+  }
+
+  void _eggTray() {
+    const r = Rect.fromLTWH(290.5, 131, 27, 19);
+    _round(r.shift(const Offset(0, 1.5)), 4, _fill(const Color(0x66000000)));
+    _round(r, 4, _shade(r, const [Color(0xFFDDE1EA), Color(0xFF9DA3B2)]));
+    _round(r.deflate(2), 3, _fill(const Color(0xFF6B4A32)));
+    for (final (x, y) in [(298.0, 137.0), (310.0, 137.0), (304.0, 144.0)]) {
+      _eggHalf(x, y, .85);
+    }
+  }
+
+  /// 흰 눈썹과 수염.
+  void _grandpaLook(double x, double sway) {
+    const white = Color(0xFFF4F1EA);
+    _c.save();
+    _c.translate(0, sway);
+    for (final s in [-1, 1]) {
+      _c.drawLine(
+        Offset(x + s * 2.6, 73.4),
+        Offset(x + s * 7.6, 72.2),
+        _line(white, 2),
+      );
+      _c.drawPath(
+        Path()
+          ..moveTo(x, 81)
+          ..quadraticBezierTo(x + s * 4, 79.6, x + s * 7, 83),
+        _line(white, 1.9),
+      );
+    }
+    _c.drawPath(
+      Path()
+        ..moveTo(x - 5, 86)
+        ..quadraticBezierTo(x - 3, 96, x, 98)
+        ..quadraticBezierTo(x + 3, 96, x + 5, 86)
+        ..quadraticBezierTo(x, 88.5, x - 5, 86)
+        ..close(),
+      _fill(white),
+    );
+    _c.restore();
+  }
+
+  /// 빨간 코와 볼, 머리에 묶은 넥타이.
+  void _drunkLook(double x, double sway) {
+    _c.save();
+    _c.translate(0, sway);
+    for (final s in [-1, 1]) {
+      _glow(Offset(x + s * 6.6, 80), 6, const Color(0xCCFF5A4A));
+    }
+    _oval(x, 80, 1.9, 1.5, _fill(const Color(0xFFF0604E)));
+    _c.drawPath(
+      Path()
+        ..moveTo(x - 12.4, 70)
+        ..quadraticBezierTo(x, 64.5, x + 12.4, 70),
+      _line(_red, 3),
+    );
+    _c.drawPath(
+      Path()
+        ..moveTo(x + 12, 69)
+        ..lineTo(x + 17, 74)
+        ..lineTo(x + 15.5, 83)
+        ..lineTo(x + 12.5, 80)
+        ..close(),
+      _fill(_red),
+    );
+    _c.restore();
+    for (var i = 0; i < 3; i++) {
+      final k = (fx.t * .5 + i / 3) % 1;
+      _c.drawCircle(
+        Offset(x + 15 + math.sin(fx.t * 3 + i) * 3, 72 - k * 16),
+        1 + k * 1.6,
+        _line(Color.fromRGBO(255, 190, 210, 1 - k), .8),
+      );
     }
   }
 
@@ -503,7 +590,13 @@ extension _Decor on StallPainter {
         final grill = day.rules.chashu;
         for (final r in [
           Stall.noodles(grill: grill), if (grill) Stall.grill, Stall.potArea, //
-          Stall.bowl, Stall.broth, Stall.scallion, Stall.trash,
+          Stall.bowl, Stall.trash, //
+          if (day.rules.miso) ...[
+            Stall.shoyuHalf,
+            Stall.misoHalf,
+          ] else
+            Stall.broth,
+          Stall.scallionAt(egg: day.rules.egg), if (day.rules.egg) Stall.egg,
         ]) {
           if (r.contains(hand.at)) {
             _round(r.deflate(2), 4, _fill(const Color(0x14FFE0B0)));
