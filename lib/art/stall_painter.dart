@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
@@ -16,26 +17,31 @@ class Hand {
   Offset at = Offset.zero;
 }
 
-const _ink = Color(0xFF17131F);
-const _paper = Color(0xFFFFF3DC);
-const _noodle = Color(0xFFF2CF73);
-const _noodleDark = Color(0xFFD3A548);
-const _soup = Color(0xFF9A4F24);
-const _green = Color(0xFF69B45A);
-const _red = Color(0xFFC8402F);
-const _water = Color(0xFF7FB7C9);
+const _ink = Color(0xFF1A1320);
+const _paper = Color(0xFFFFF4E0);
+const _gold = Color(0xFFFFD27A);
+const _noodle = Color(0xFFF6D583);
+const _noodleDark = Color(0xFFD6A24A);
+const _green = Color(0xFF6CC067);
+const _greenText = Color(0xFF2C7A3C);
+const _red = Color(0xFFD1452F);
+const _orange = Color(0xFFFF9360);
+const _muted = Color(0xFFA79CAB);
 
 class StallPainter extends CustomPainter {
   StallPainter(this.game, this.hand, Listenable repaint)
       : super(repaint: repaint);
 
   final Campaign game;
-  RamenDay get day => game.day;
   final Hand hand;
+  RamenDay get day => game.day;
 
   late Canvas _c;
-  final _p = Paint()..isAntiAlias = false;
   static final Map<(String, double, Color), TextPainter> _texts = {};
+
+  /// 움직이지 않는 배경. 날마다 한 번만 그린다.
+  static ui.Picture? _still;
+  static (int, bool)? _stillKey;
 
   /// 웹은 한글 글꼴을 나중에 받아 오므로, 도착하면 글자를 새로 짜야 한다.
   static void forgetText() {
@@ -43,19 +49,45 @@ class StallPainter extends CustomPainter {
       t.dispose();
     }
     _texts.clear();
+    _still?.dispose();
+    _still = null;
   }
 
-  void _box(double x, double y, double w, double h, Color color) =>
-      _c.drawRect(Rect.fromLTWH(x, y, w, h), _p..color = color);
+  // ---- 붓
 
-  /// 한 줄씩 쌓아 만든 도트 타원.
-  void _blob(double cx, double cy, double rx, double ry, Color color) {
-    for (var y = -ry; y < ry; y++) {
-      final k = (y + .5) / ry;
-      final half = (rx * math.sqrt(1 - k * k)).roundToDouble();
-      if (half > 0) _box(cx - half, cy + y, half * 2, 1, color);
-    }
-  }
+  static Paint _fill(Color c) => Paint()..color = c;
+
+  static Paint _line(Color c, double w) => Paint()
+    ..color = c
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = w
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round;
+
+  static Paint _shade(Rect r, List<Color> colors, {bool across = false}) =>
+      Paint()
+        ..shader = LinearGradient(
+          begin: across ? Alignment.centerLeft : Alignment.topCenter,
+          end: across ? Alignment.centerRight : Alignment.bottomCenter,
+          colors: colors,
+        ).createShader(r);
+
+  void _glow(Offset at, double radius, Color color) => _c.drawCircle(
+        at,
+        radius,
+        Paint()
+          ..shader = RadialGradient(
+            colors: [color, color.withValues(alpha: 0)],
+          ).createShader(Rect.fromCircle(center: at, radius: radius)),
+      );
+
+  void _oval(double x, double y, double rx, double ry, Paint p) =>
+      _c.drawOval(
+          Rect.fromCenter(center: Offset(x, y), width: rx * 2, height: ry * 2),
+          p);
+
+  void _round(Rect r, double radius, Paint p) =>
+      _c.drawRRect(RRect.fromRectAndRadius(r, Radius.circular(radius)), p);
 
   void _text(String s, double x, double y,
       {double size = 8, Color color = _paper, double align = 0}) {
@@ -82,11 +114,24 @@ class StallPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    _c = canvas;
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     canvas.scale(size.width / Stall.width);
-    _alley();
+
+    final key = (day.seats.length, day.rules.chashu);
+    if (_still == null || _stillKey != key) {
+      _still?.dispose();
+      final recorder = ui.PictureRecorder();
+      _c = Canvas(recorder);
+      _alley();
+      final back = recorder.endRecording();
+      _still = back;
+      _stillKey = key;
+    }
+    _c = canvas;
+    canvas.drawPicture(_still!);
+
+    _queue();
     for (var i = 0; i < day.seats.length; i++) {
       final c = day.seats[i];
       if (c != null) _customer(c, Stall.seatX(i, day.seats.length));
@@ -111,242 +156,441 @@ class StallPainter extends CustomPainter {
     canvas.restore();
   }
 
+  // ---- 골목
+
   void _alley() {
-    _box(0, 0, 320, 114, const Color(0xFF1D1B33));
-    // 뒤쪽 건물과 불 켜진 창
-    const tops = [30.0, 22.0, 38.0, 26.0, 34.0, 20.0, 30.0];
-    for (var i = 0; i < tops.length; i++) {
-      final x = i * 48.0 - 8;
-      _box(x, tops[i], 46, 114 - tops[i],
-          i.isEven ? const Color(0xFF282440) : const Color(0xFF2F2A4A));
-      for (var w = 0; w < 6; w++) {
-        final lit = (i * 7 + w * 5) % 4 == 0;
-        _box(x + 7 + (w % 2) * 20, tops[i] + 8 + (w ~/ 2) * 18, 9, 8,
-            lit ? const Color(0xFFC99A4B) : const Color(0xFF1F1C33));
+    const all = Rect.fromLTWH(0, 0, 320, 116);
+    _c.drawRect(
+        all,
+        _shade(all, const [
+          Color(0xFF14173A),
+          Color(0xFF33285A),
+          Color(0xFF7A4560),
+          Color(0xFFB8674F),
+        ]));
+    for (var i = 0; i < 26; i++) {
+      _c.drawCircle(Offset((i * 73 % 320).toDouble(), 15 + (i * 37 % 40)),
+          i % 3 == 0 ? .6 : .35, _fill(const Color(0x99FFFFFF)));
+    }
+    // 먼 건물
+    const far = [44.0, 54.0, 38.0, 50.0, 42.0, 56.0, 40.0, 52.0];
+    for (var i = 0; i < far.length; i++) {
+      final r = Rect.fromLTRB(i * 42.0 - 8, far[i], i * 42.0 + 30, 116);
+      _c.drawRect(
+          r, _shade(r, const [Color(0xFF3B2F5E), Color(0xFF6A4062)]));
+    }
+    // 가까운 건물과 창
+    const near = [30.0, 48.0, 36.0, 52.0, 32.0, 46.0];
+    for (var i = 0; i < near.length; i++) {
+      final left = i * 58.0 - 14;
+      final r = Rect.fromLTRB(left, near[i], left + 44, 116);
+      _c.drawRRect(
+          RRect.fromRectAndCorners(r,
+              topLeft: const Radius.circular(2),
+              topRight: const Radius.circular(2)),
+          _shade(r, const [Color(0xFF211C40), Color(0xFF3A2746)]));
+      for (var w = 0; w < 8; w++) {
+        final win = Rect.fromLTWH(left + 7 + (w % 2) * 18,
+            near[i] + 8 + (w ~/ 2) * 15, 11, 8);
+        if (win.bottom > 112) continue;
+        final lit = (i * 5 + w * 3) % 4 == 0;
+        if (lit) _glow(win.center, 13, const Color(0x40FFB45C));
+        _round(
+            win,
+            1,
+            lit
+                ? _shade(win, const [Color(0xFFFFD98E), Color(0xFFE99A4C)])
+                : _fill(const Color(0xFF191633)));
+        _c.drawLine(win.topCenter, win.bottomCenter,
+            _line(const Color(0x66201830), .7));
       }
     }
+    // 전깃줄
+    for (final (a, sag) in [(18.0, 30.0), (22.0, 40.0)]) {
+      _c.drawPath(
+          Path()
+            ..moveTo(0, a)
+            ..quadraticBezierTo(160, a + sag, 320, a - 2),
+          _line(const Color(0xCC100D20), .7));
+    }
+    // 길바닥에 깔린 따뜻한 빛
+    const low = Rect.fromLTWH(0, 84, 320, 32);
+    _c.drawRect(low, _shade(low, const [Color(0x00FFA050), Color(0x55FFA050)]));
     // 간판
     if (day.seats.length <= 3) {
-      _box(2, 24, 17, 42, _ink);
-      _box(3, 25, 15, 40, _red);
-      _text('라', 10.5, 29, size: 11, align: .5);
-      _text('멘', 10.5, 45, size: 11, align: .5);
+      const sign = Rect.fromLTWH(3, 25, 16, 42);
+      _glow(sign.center, 34, const Color(0x66FF5A3C));
+      _round(sign, 3, _shade(sign, const [Color(0xFFEF6044), Color(0xFFB9301F)]));
+      _round(sign.deflate(1.3), 2, _line(const Color(0xAAFFE3B0), .6));
+      _text('라', 11, 30, size: 11, align: .5);
+      _text('멘', 11, 46, size: 11, align: .5);
     }
     // 등불
     for (final x in [111.0, 209.0]) {
-      _box(x, 14, 1, 8, _ink);
-      _blob(x, 40, 17, 17, const Color(0x18FFB64A));
-      _blob(x, 29, 7, 8, _red);
-      _box(x - 7, 28, 14, 1, const Color(0xFFE8763F));
-      _box(x - 3, 21, 6, 2, _ink);
-      _box(x - 3, 36, 6, 2, _ink);
-    }
-    // 대기 줄
-    for (var i = 0; i < math.min(day.line.length, 3); i++) {
-      final x = 312.0 - i * 9;
-      _blob(x, 76, 4, 5, const Color(0xFF453E63));
-      _box(x - 4, 82, 8, 32, const Color(0xFF3B3557));
-    }
-    if (day.line.isNotEmpty) {
-      _text('대기 ${day.line.length}', 317, 60, size: 7, align: 1);
+      _glow(Offset(x, 31), 44, const Color(0x80FFA040));
+      _c.drawLine(Offset(x, 14), Offset(x, 22), _line(_ink, .8));
+      final r = Rect.fromCenter(center: Offset(x, 31), width: 17, height: 18);
+      _c.drawOval(
+          r,
+          Paint()
+            ..shader = const RadialGradient(
+              colors: [Color(0xFFFFD58A), Color(0xFFF2693A), Color(0xFFB92E1E)],
+              stops: [0, .55, 1],
+            ).createShader(r));
+      for (final dx in [3.0, 6.2]) {
+        _c.drawOval(
+            Rect.fromCenter(
+                center: r.center, width: dx * 2, height: 18),
+            _line(const Color(0x55801C10), .5));
+      }
+      _round(Rect.fromCenter(center: Offset(x, 22), width: 8, height: 2.4), 1,
+          _fill(_ink));
+      _round(Rect.fromCenter(center: Offset(x, 40), width: 8, height: 2.4), 1,
+          _fill(_ink));
+      _c.drawLine(Offset(x, 41), Offset(x, 46), _line(_red, 1));
     }
   }
 
-  void _customer(Customer c, double x) {
-    const suits = [Color(0xFF3E5575), Color(0xFF5A4A66), Color(0xFF4C5F55)];
-    const hairs = [Color(0xFF2B2026), Color(0xFF4A3024), Color(0xFF1E2230)];
-    const skin = Color(0xFFEBBE96);
-    final student = c.kind == Kind.student;
-    final suit = student ? const Color(0xFFD08A3C) : suits[c.look % 3], hair = hairs[(c.look ~/ 2) % 3];
-    final eating = c.receipt != null;
-    final bob = eating && (c.ate * 4).floor().isEven ? 1.0 : 0.0;
-    final angry = !eating && c.patienceLeft < .3;
+  static Path _shoulders(double x, double top, double half, double bottom) =>
+      Path()
+        ..moveTo(x - half, bottom)
+        ..cubicTo(x - half, top + 8, x - half * .66, top + 3, x - 5, top)
+        ..lineTo(x + 5, top)
+        ..cubicTo(x + half * .66, top + 3, x + half, top + 8, x + half, bottom)
+        ..close();
 
-    _blob(x, 104, 19, 16, suit);
-    _box(x - 19, 104, 38, 12, suit);
-    if (student) {
-      // 후드티와 가방끈
-      _box(x - 8, 90, 16, 4, const Color(0xFFE5A85C));
-      _box(x - 3, 94, 1, 8, _paper);
-      _box(x + 3, 94, 1, 8, _paper);
-      _box(x - 14, 92, 4, 22, const Color(0xFF3B4A78));
-      _box(x + 10, 92, 4, 22, const Color(0xFF3B4A78));
-    } else {
-      _box(x - 4, 90, 8, 12, _paper);
-      _box(x - 1, 92, 3, 14, _red);
+  void _queue() {
+    for (var i = math.min(day.line.length, 3) - 1; i >= 0; i--) {
+      final x = 312.0 - i * 9;
+      final p = _fill(Color.lerp(
+          const Color(0xFF2B2145), const Color(0xFF493152), i / 2)!);
+      _c.drawPath(_shoulders(x, 86, 8, 116), p);
+      _oval(x, 80, 5, 5.8, p);
     }
-    final y = 74 + bob;
-    _blob(x, y, 13, 14, hair);
-    _blob(x, y + 3, 11, 11, skin);
-    _box(x - 11, y - 7, 22, 4, hair);
-    _box(x - 6, y + 1, 2, eating ? 1 : 3, _ink);
-    _box(x + 4, y + 1, 2, eating ? 1 : 3, _ink);
-    if (angry) {
-      _box(x - 8, y - 2, 4, 1, _ink);
-      _box(x + 4, y - 2, 4, 1, _ink);
-      _box(x - 3, y + 9, 6, 1, _ink);
+    if (day.line.isNotEmpty) {
+      _text('대기 ${day.line.length}', 317, 63, size: 7, align: 1);
+    }
+  }
+
+  // ---- 손님
+
+  void _customer(Customer c, double x) {
+    const suits = [Color(0xFF42628C), Color(0xFF6B5680), Color(0xFF4E7164)];
+    const hairs = [Color(0xFF2A1E26), Color(0xFF5B3826), Color(0xFF242A3D)];
+    const skin = Color(0xFFF6CFA8), skinDark = Color(0xFFE2A982);
+    final student = c.kind == Kind.student;
+    final suit = student ? const Color(0xFFEBA04A) : suits[c.look % 3];
+    final dark = Color.lerp(suit, _ink, .45)!;
+    final hair = hairs[(c.look ~/ 2) % 3];
+    final eating = c.receipt != null;
+    final happy = eating && c.receipt!.faults.isEmpty;
+    final angry = !eating && c.patienceLeft < .3;
+    final sway = eating
+        ? math.sin(c.ate * 7) * .9
+        : math.sin(day.time * 1.6 + c.look) * .35;
+
+    // 몸
+    final body = _shoulders(x, 91, 23, 118);
+    _c.drawPath(
+        body, _shade(Rect.fromLTWH(x - 23, 90, 46, 28), [suit, dark]));
+    if (student) {
+      _oval(x, 92, 11, 4.5, _fill(Color.lerp(suit, _paper, .3)!));
+      _oval(x, 91, 7, 2.8, _fill(dark));
+      for (final s in [-1, 1]) {
+        _c.drawLine(Offset(x + s * 3, 95), Offset(x + s * 3.6, 103),
+            _line(_paper, .9));
+        _c.drawPath(
+            Path()
+              ..moveTo(x + s * 12, 94)
+              ..quadraticBezierTo(x + s * 15, 104, x + s * 14, 118),
+            _line(const Color(0xFF3E5490), 4));
+      }
     } else {
-      _box(x - 2, y + 8, 4, eating ? 3 : 1, _ink);
+      _c.drawPath(
+          Path()
+            ..moveTo(x - 6, 90)
+            ..lineTo(x, 108)
+            ..lineTo(x + 6, 90)
+            ..close(),
+          _fill(_paper));
+      _c.drawPath(
+          Path()
+            ..moveTo(x - 1.6, 94)
+            ..lineTo(x + 1.6, 94)
+            ..lineTo(x + 2.2, 104)
+            ..lineTo(x, 107)
+            ..lineTo(x - 2.2, 104)
+            ..close(),
+          _fill(_red));
+      for (final s in [-1, 1]) {
+        _c.drawPath(
+            Path()
+              ..moveTo(x + s * 6, 90.5)
+              ..lineTo(x + s * 10, 98)
+              ..lineTo(x + s * 7, 99.5)
+              ..lineTo(x, 110)
+              ..close(),
+            _fill(Color.lerp(suit, dark, .55)!));
+      }
+    }
+    // 목과 머리
+    _round(Rect.fromLTWH(x - 4, 83, 8, 10), 3, _fill(skinDark));
+    _c.save();
+    _c.translate(0, sway);
+    _oval(x, 73.5, 13.4, 13.2, _fill(hair));
+    for (final s in [-1, 1]) {
+      _oval(x + s * 11.4, 77.5, 2.3, 3, _fill(skinDark));
+    }
+    final face = Rect.fromCenter(center: Offset(x, 76), width: 22.6, height: 23);
+    _c.drawOval(face, _shade(face, const [Color(0xFFFFDDBA), skin]));
+    for (final s in [-1, 1]) {
+      _glow(Offset(x + s * 7, 80.5), 3.6, const Color(0x80F0806A));
+    }
+    // 앞머리. 손님마다 가르마 방향이 다르다.
+    _c.save();
+    _c.translate(x, 0);
+    if (c.look.isOdd) _c.scale(-1, 1);
+    _c.drawPath(
+        Path()
+          ..moveTo(-12.6, 77)
+          ..cubicTo(-15, 56.5, 15, 56.5, 12.6, 77)
+          ..cubicTo(11.6, 71.5, 9, 69, 5.5, 68)
+          ..quadraticBezierTo(-1, 72, -6.5, 68.5)
+          ..quadraticBezierTo(-10.5, 71, -12.6, 77)
+          ..close(),
+        _fill(hair));
+    _c.drawPath(
+        Path()
+          ..moveTo(-7.5, 65.5)
+          ..quadraticBezierTo(-1, 61.5, 6, 64.5),
+        _line(const Color(0x40FFFFFF), 1.3));
+    _c.restore();
+    // 눈, 눈썹, 입
+    for (final s in [-1, 1]) {
+      final ex = x + s * 4.7;
+      if (eating) {
+        _c.drawArc(
+            Rect.fromCenter(
+                center: Offset(ex, 78), width: 4, height: happy ? 3.6 : 1.6),
+            math.pi, math.pi, false, _line(_ink, 1));
+      } else {
+        _oval(ex, 77, 1.35, 1.9, _fill(_ink));
+        _c.drawCircle(Offset(ex + .5, 76.3), .5, _fill(const Color(0xFFFFFFFF)));
+      }
+      _c.drawLine(Offset(ex - s * 1.9, angry ? 74.2 : 73),
+          Offset(ex + s * 1.9, angry ? 72.3 : 73.2), _line(hair, .9));
     }
     if (eating) {
-      _box(x - 11, 97, 22, 3, _paper);
-      _box(x - 9, 100, 18, 3, const Color(0xFFD9C7A8));
-      _box(x - 7, 103, 14, 3, const Color(0xFFD9C7A8));
-      _steam(x, 94);
+      _oval(x, 83, 2, 1.2 + math.sin(c.ate * 7).abs() * .9,
+          _fill(const Color(0xFF8C3A32)));
+    } else {
+      _c.drawPath(
+          Path()
+            ..moveTo(x - 2.4, angry ? 84.2 : 82.6)
+            ..quadraticBezierTo(x, angry ? 82 : 84.6, x + 2.4,
+                angry ? 84.2 : 82.6),
+          _line(const Color(0xFF8C3A32), .9));
+    }
+    if (angry) {
+      _oval(x + 12.5, 69, 1.4, 2.1, _fill(const Color(0xFFA9DDF2)));
+    }
+    _c.restore();
+
+    if (eating) {
+      _c.drawPath(
+          Path()
+            ..moveTo(x - 12, 99)
+            ..cubicTo(x - 11, 106, x - 6, 109, x - 5, 109)
+            ..lineTo(x + 5, 109)
+            ..cubicTo(x + 6, 109, x + 11, 106, x + 12, 99)
+            ..close(),
+          _shade(Rect.fromLTWH(x - 12, 99, 24, 10),
+              const [Color(0xFFD9523A), Color(0xFF97281B)]));
+      _oval(x, 99, 12, 2.2, _fill(_paper));
+      _oval(x, 99.2, 10.4, 1.6, _fill(const Color(0xFFB9662F)));
+      final lift = math.sin(c.ate * 7) * 2;
+      for (final d in [0.0, 2.0]) {
+        _c.drawLine(Offset(x + 3 + d, 96 + lift), Offset(x + 15 + d, 89 + lift),
+            _line(const Color(0xFF6B3A22), .9));
+      }
+      _steam(x, 96);
     }
   }
 
   void _bubble(Customer c, double x) {
-    const w = 72.0, top = 18.0, h = 32.0;
-    final left = x - w / 2;
-    _box(left - 1, top, w + 2, h, _ink);
-    _box(left, top - 1, w, h + 2, _ink);
-    _box(left, top, w, h, _paper);
-    _box(x - 3, top + h, 6, 3, _paper);
-    final r = c.receipt;
-    if (r != null) {
-      _text('+${won(r.paid)}', x, top + 3,
-          size: 10,
-          color: r.faults.isEmpty ? const Color(0xFF2F7D3A) : _red,
+    const w = 73.0, top = 17.5, h = 33.0;
+    final r = Rect.fromLTWH(x - w / 2, top, w, h);
+    final shape = Path()
+      ..addRRect(RRect.fromRectAndRadius(r, const Radius.circular(7)))
+      ..moveTo(x - 4, r.bottom - .5)
+      ..lineTo(x + 4, r.bottom - .5)
+      ..lineTo(x, r.bottom + 5)
+      ..close();
+    _c.drawPath(shape.shift(const Offset(0, 1.5)), _fill(const Color(0x55000000)));
+    _c.drawPath(shape, _fill(_paper));
+
+    final receipt = c.receipt;
+    if (receipt != null) {
+      _text('+${won(receipt.paid)}', x, top + 3,
+          size: 10.5,
+          color: receipt.faults.isEmpty ? _greenText : _red,
           align: .5);
-      _text(r.comment, x, top + 18, size: 8, color: _ink, align: .5);
+      _text(receipt.comment, x, top + 18, size: 8.5, color: _ink, align: .5);
       return;
     }
     final o = c.order;
-    _text('${o.portions > 1 ? '곱빼기' : '쇼유'} · ${o.firmness.label}', x, top + 2,
+    _text('${o.portions > 1 ? '곱빼기' : '쇼유'} · ${o.firmness.label}', x,
+        top + 2.5,
         size: 9, color: _ink, align: .5);
-    const yes = Color(0xFF2F7D3A);
     final (toppings, color) = switch ((o.scallion, o.chashu)) {
-      _ when !day.rules.chashu => o.scallion ? ('파 올려서', yes) : ('파 빼고', _red),
-      (true, true) => ('파 + 차슈', yes),
-      (true, false) => ('파만', yes),
-      (false, true) => ('차슈만', yes),
+      _ when !day.rules.chashu => o.scallion
+          ? ('파 올려서', _greenText)
+          : ('파 빼고', _red),
+      (true, true) => ('파 + 차슈', _greenText),
+      (true, false) => ('파만', _greenText),
+      (false, true) => ('차슈만', _greenText),
       (false, false) => ('토핑 없이', _red),
     };
-    _text(toppings, x, top + 14, size: 8, color: color, align: .5);
-    final left01 = c.patienceLeft;
-    _box(left + 5, top + 27, w - 10, 3, const Color(0xFFD9C7A8));
-    _box(left + 5, top + 27, (w - 10) * left01, 3,
-        left01 < .3 ? _red : _green);
+    _text(toppings, x, top + 14.5, size: 8, color: color, align: .5);
+    final k = c.patienceLeft;
+    _bar(Rect.fromLTWH(r.left + 7, top + 27, w - 14, 3), k,
+        k < .3 ? _red : _green, const Color(0xFFE3D2B6));
   }
 
-  void _steam(double x, double y) {
-    for (var i = 0; i < 3; i++) {
-      final k = (day.time * .7 + i / 3) % 1;
-      _box((x - 6 + i * 6 + math.sin((day.time + i) * 3) * 2).roundToDouble(),
-          (y - k * 12).roundToDouble(), 2, 3,
-          _paper.withValues(alpha: .45 * (1 - k)));
+  void _bar(Rect r, double k, Color color, Color back) {
+    final radius = r.height / 2;
+    _round(r, radius, _fill(back));
+    if (k > 0) {
+      _round(Rect.fromLTWH(r.left, r.top, math.max(r.height, r.width * k),
+          r.height), radius, _fill(color));
     }
+  }
+
+  /// 천천히 퍼지며 사라지는 김.
+  void _steam(double x, double y, [double size = 1]) {
+    for (var i = 0; i < 4; i++) {
+      final k = (day.time * .45 + i / 4) % 1;
+      _glow(
+          Offset(x + (i - 1.5) * 4 * size + math.sin(day.time * 1.5 + i * 2) * 2,
+              y - k * 17 * size),
+          (3 + k * 5) * size,
+          Color.fromRGBO(255, 244, 228, .34 * math.sin(k * math.pi)));
+    }
+  }
+
+  // ---- 조리대
+
+  void _panel(Rect r) {
+    final inner = r.deflate(2);
+    _round(inner, 4,
+        _shade(inner, const [Color(0xFF3A2219), Color(0xFF52301F)]));
+    _round(inner, 4, _line(const Color(0x33FFC98A), .5));
   }
 
   void _counter() {
-    _box(0, 111, 320, 69, const Color(0xFF6B4129));
-    _box(0, 111, 320, 3, const Color(0xFFA56A3F));
-    for (var i = 0; i < 5; i++) {
-      _box(i * 64 + 2, 116, 60, 62, const Color(0xFF50301F));
-    }
-    // 면
+    const wood = Rect.fromLTWH(0, 111, 320, 69);
+    _c.drawRect(
+        wood, _shade(wood, const [Color(0xFF9A5E36), Color(0xFF5E3520)]));
+    const edge = Rect.fromLTWH(0, 110, 320, 4);
+    _c.drawRect(
+        edge, _shade(edge, const [Color(0xFFE2A266), Color(0xFF9A5E36)]));
     final grill = day.rules.chashu;
-    for (var i = 0; i < (grill ? 2 : 5); i++) {
-      if (grill) {
-        _noodleNest(30.0 + i * 20, 132);
-        continue;
+    _panel(Stall.noodles(grill: grill));
+    if (grill) _panel(Stall.grill);
+    _panel(Stall.potArea);
+    _panel(Stall.bowl);
+    _panel(Stall.broth);
+    _panel(Stall.scallion);
+    _panel(Stall.trash);
+
+    // 면
+    if (grill) {
+      _nest(32, 132);
+      _nest(50, 132);
+    } else {
+      for (final (x, y) in [
+        (21.0, 142.0), (43.0, 142.0), //
+        (12.5, 156.0), (32.0, 156.0), (51.5, 156.0),
+      ]) {
+        _nest(x, y);
       }
-      final x = 12.0 + (i % 3) * 20 + (i ~/ 3) * 10;
-      _noodleNest(x, i < 3 ? 152 : 142);
     }
     _text('면', 6, 118);
     if (grill) _grill();
-    // 솥
     for (var i = 0; i < day.pots.length; i++) {
       _pot(i);
     }
+    _text('솥', 70, 118);
+
     // 그릇
     _text('그릇', 134, 118);
     if (hand.held != Held.bowl) _bowl(160, 140, day.bowl);
     if (day.rules.soggy && day.bowl.cooked != null) {
       final k = math.max(0.0, 1 - day.bowl.rested / day.rules.soggyAfter);
-      _box(139, 171, 42, 5, _ink);
-      _box(140, 172, 40, 3, const Color(0xFF6E7480));
-      _box(140, 172, 40 * k, 3, k < .35 ? _red : _green);
+      _bar(const Rect.fromLTWH(140, 172, 40, 3), k, k < .35 ? _red : _green,
+          const Color(0xFF1E1218));
     }
-    // 육수
+
+    _brothPot();
     _text('육수', 198, 118);
-    _blob(224, 146, 22, 8, _ink);
-    _box(202, 146, 44, 20, const Color(0xFF6E7480));
-    _blob(224, 166, 22, 7, const Color(0xFF6E7480));
-    _box(206, 148, 3, 18, const Color(0xFF949BA8));
-    _blob(224, 146, 20, 6, _soup);
-    if (day.pouring) {
-      // 국자로 붓는 줄기
-      _box(166, 131, 58, 2, const Color(0xFFB9BFCA));
-      _blob(166, 132, 6, 4, const Color(0xFFB9BFCA));
-      _box(164, 135, 3, 10, const Color(0xFFC06A32));
-    } else {
-      _box(232, 126, 2, 18, const Color(0xFFB9BFCA));
-      _steam(222, 138);
-    }
-    // 토핑
+    _scallionTray();
     _text('파', 262, 118);
-    _box(274, 124, 40, 24, _ink);
-    _box(275, 125, 38, 22, const Color(0xFFB9BFCA));
-    for (var i = 0; i < 28; i++) {
-      _box(277 + (i * 11 % 33).toDouble(), 127 + (i * 7 % 17).toDouble(), 3, 2,
-          i.isEven ? _green : const Color(0xFF9BD47F));
-    }
+
     // 버리는 통
-    _box(258, 154, 60, 2, const Color(0xFF6B4129));
-    _box(292, 160, 18, 3, const Color(0xFF949BA8));
-    _box(293, 164, 16, 13, const Color(0xFF6E7480));
-    _box(297, 166, 1, 9, _ink);
-    _box(304, 166, 1, 9, _ink);
-    _text('버리기', 262, 162, size: 7);
+    const bin = Rect.fromLTWH(294, 163, 15, 13);
+    _round(bin, 2, _shade(bin, const [Color(0xFF9AA0AE), Color(0xFF5F6473)]));
+    for (final x in [298.5, 301.5, 304.5]) {
+      _c.drawLine(
+          Offset(x, 166), Offset(x, 173), _line(const Color(0x55201820), .8));
+    }
+    _round(const Rect.fromLTWH(292, 159.5, 19, 2.8), 1.4,
+        _fill(const Color(0xFFBDC2CE)));
+    _round(const Rect.fromLTWH(299, 157.8, 5, 2), 1,
+        _fill(const Color(0xFFBDC2CE)));
+    _text('버리기', 263, 162, size: 7);
 
     if (game.stage == Stage.day) {
-      _box(66, 103, 188, 11, _ink.withValues(alpha: .85));
-      _text(day.hint, 160, 103.5, size: 8, align: .5);
+      const r = Rect.fromLTWH(68, 101.5, 184, 12);
+      _round(r, 6, _fill(const Color(0xE61A1320)));
+      _text(day.hint, 160, 102.6, size: 8, align: .5);
     }
   }
 
-  void _noodleNest(double x, double y) {
-    _blob(x, y, 9, 6, _noodleDark);
-    _blob(x, y - 1, 8, 5, _noodle);
-    _box(x - 5, y - 2, 9, 1, _noodleDark);
-    _box(x - 3, y + 1, 8, 1, _noodleDark);
-  }
-
-  static Color _meatColor(double t) => t > Balance.meatTo
-      ? const Color(0xFF2E211D)
-      : t >= Balance.meatFrom
-          ? const Color(0xFF9C5A34)
-          : const Color(0xFFE59A8E);
-
-  /// 보이는 쪽은 윗면이다.
-  void _meat(double x, double y, Chashu m) {
-    _blob(x, y + 1, 11, 6, _ink);
-    _blob(x, y, 10, 5, _meatColor(m.sides[1 - m.down]));
-    _box(x - 5, y - 2, 8, 1, const Color(0xFFF3D3BC));
-    _box(x - 3, y + 1, 7, 1, const Color(0xFFF3D3BC));
-  }
-
-  void _grill() {
-    _box(2, 145, 60, 2, const Color(0xFF6B4129));
-    _text('차슈', 4, 148, size: 7);
-    _box(24, 149, 37, 19, _ink);
-    for (var i = 0; i < 6; i++) {
-      _box(26 + i * 6, 150, 3, 17, const Color(0xFF565C68));
+  void _nest(double x, double y) {
+    _oval(x, y + 2, 9.5, 5.5, _fill(const Color(0x55000000)));
+    final r = Rect.fromCenter(center: Offset(x, y), width: 18, height: 12);
+    _c.drawOval(r, _shade(r, const [_noodle, _noodleDark]));
+    for (var i = 0; i < 4; i++) {
+      _c.drawArc(
+          Rect.fromCenter(
+              center: Offset(x + (i.isEven ? -.6 : .6), y - .5),
+              width: 15.5 - i * 3.6, height: 9.5 - i * 2.2),
+          i * 1.3, 4.6, false,
+          _line(i.isEven ? const Color(0xFFFFEBB0) : _noodleDark, .8));
     }
-    // 아랫면 굽기 막대. 초록 칸에서 뒤집는다.
-    const full = 8.0, left = 5.0, w = 54.0;
-    _box(left - 1, 171, w + 2, 6, _ink);
-    _box(left + Balance.meatFrom / full * w, 172,
-        (Balance.meatTo - Balance.meatFrom) / full * w, 4, _green);
-    final m = day.grill;
-    if (m == null) return;
-    _meat(42, 158, m);
-    _steam(42, 152);
-    final k = math.min(m.sides[m.down] / full, 1.0);
-    _box(left + k * w - 1, 169, 2, 9, m.burnt ? _red : _paper);
+  }
+
+  static const _steel = [
+    Color(0xFF4E5361), Color(0xFFB3B9C6), Color(0xFF7C8291), Color(0xFF3F4350), //
+  ];
+
+  void _vessel(double x, double half, double top, double bottom) {
+    final lip = half * .26;
+    final r = Rect.fromLTRB(x - half, top, x + half, bottom + lip);
+    _oval(x, bottom + lip * .8, half + 1, lip, _fill(const Color(0x66000000)));
+    _c.drawPath(
+        Path()
+          ..moveTo(r.left, top)
+          ..arcTo(
+              Rect.fromCenter(
+                  center: Offset(x, bottom),
+                  width: half * 2 - 2,
+                  height: lip * 2),
+              math.pi, -math.pi, false)
+          ..lineTo(r.right, top)
+          ..close(),
+        _shade(r, _steel, across: true));
+    _oval(x, top, half + 1, lip + .8, _fill(const Color(0xFFD5DAE4)));
   }
 
   void _pot(int i) {
@@ -354,93 +598,254 @@ class StallPainter extends CustomPainter {
     final x = r.center.dx, half = r.width / 2 - 6;
     final inside = day.pots[i];
     final cooked = inside?.cooked;
-    if (i == 0) _text('솥', 70, 118);
-    _box(x - half, 140, half * 2, 18, const Color(0xFF565C68));
-    _blob(x, 158, half, 5, const Color(0xFF565C68));
-    _blob(x, 140, half, 6, _ink);
-    _blob(x, 140, half - 2, 5, _water);
+    final lip = half * .26;
+    _vessel(x, half, 139, 155);
+    final water =
+        Rect.fromCenter(center: Offset(x, 139), width: half * 2 - 2, height: lip * 2 - .6);
+    _c.drawOval(
+        water, _shade(water, const [Color(0xFF6FA9B8), Color(0xFFBCE3E6)]));
     if (cooked != null) {
-      _blob(x, 140, half - 6, 3, _noodle);
-      for (var b = 0; b < 4; b++) {
-        final k = (day.time * 2 + b * .3) % 1;
-        if (k < .6) {
-          _box((x - half + 6 + (b * 13) % (half * 2 - 12)).roundToDouble(),
-              137 + (b % 3) * 2, 2, 2, _paper);
-        }
+      _c.save();
+      _c.clipPath(Path()..addOval(water));
+      for (var n = 0; n < 7; n++) {
+        final y = 139 - lip * .55 + n * lip * .2;
+        final shift = math.sin(day.time * 3 + n) * 1.2;
+        _c.drawPath(
+            Path()
+              ..moveTo(x - half * .68 + shift, y)
+              ..quadraticBezierTo(x - half * .3, y - 2, x + shift, y)
+              ..quadraticBezierTo(x + half * .35, y + 2, x + half * .68 + shift, y),
+            _line(n.isEven ? _noodle : _noodleDark, 1));
       }
-      _steam(x, 134);
+      for (var b = 0; b < 7; b++) {
+        final k = (day.time * 1.7 + b * .31) % 1;
+        _c.drawCircle(
+            Offset(x - half * .75 + (b * 37 % 100) / 100 * half * 1.5,
+                139 - lip * .5 + (b * 53 % 100) / 100 * lip),
+            .6 + k * 1.3,
+            _line(Color.fromRGBO(255, 255, 255, .85 * (1 - k)), .6));
+      }
+      _c.restore();
+      _steam(x, 134, day.pots.length == 1 ? 1.1 : .8);
     }
     if (inside != null && inside.portions > 1) {
-      _text('곱빼기', x, 146, size: 7, color: _noodle, align: .5);
+      _round(Rect.fromCenter(center: Offset(x, 150), width: 23, height: 9), 4.5,
+          _fill(const Color(0xCC1A1320)));
+      _text('곱빼기', x, 145.8, size: 6.5, color: _gold, align: .5);
     }
+
     // 익힘 막대: 초록 칸이 '꼬들'과 '보통'.
     const full = 12.0;
     final w = half * 2, left = x - half;
-    _box(left - 1, 164, w + 2, 6, _ink);
+    _round(Rect.fromLTWH(left, 164.5, w, 4.5), 2.2, _fill(const Color(0xFF1E1218)));
     for (final f in Firmness.values) {
-      final from = (f.seconds - Balance.cookSlack) / full * w;
-      _box(left + from, 165, Balance.cookSlack * 2 / full * w, 4, _green);
-      _text(day.pots.length == 1 ? f.label : f.label[0],
-          left + f.seconds / full * w, 170,
-          size: 6,
-          align: day.pots.length == 1
-              ? .5
-              : f == Firmness.firm
-                  ? .8
-                  : .2);
+      _round(
+          Rect.fromLTWH(left + (f.seconds - Balance.cookSlack) / full * w, 164.5,
+              Balance.cookSlack * 2 / full * w, 4.5),
+          1, _fill(_green));
+      final one = day.pots.length == 1;
+      _text(one ? f.label : f.label[0], left + f.seconds / full * w, 169.5,
+          size: 6, align: one ? .5 : (f == Firmness.firm ? .8 : .2));
     }
     if (cooked != null) {
-      final k = math.min(cooked / full, 1.0);
-      _box(left + k * w - 1, 162, 2, 9, cooked > full ? _red : _paper);
+      _needle(left + math.min(cooked / full, 1) * w, 163, 170.5, cooked > full);
     }
+  }
+
+  void _needle(double x, double top, double bottom, bool late) {
+    _c.drawLine(Offset(x, top), Offset(x, bottom), _line(_ink, 2.8));
+    _c.drawLine(
+        Offset(x, top), Offset(x, bottom), _line(late ? _red : _paper, 1.5));
+  }
+
+  void _brothPot() {
+    _vessel(224, 23, 144, 164);
+    final soup = Rect.fromCenter(
+        center: const Offset(224, 144), width: 44, height: 11.6);
+    _c.drawOval(
+        soup, _shade(soup, const [Color(0xFF7E3B18), Color(0xFFC9793A)]));
+    for (var i = 0; i < 6; i++) {
+      _oval(211 + i * 5.2, 143 + math.sin(i * 2.3) * 2.6, 1.7, .9,
+          _line(const Color(0xAAFFD08A), .5));
+    }
+    _steam(224, 139, 1.1);
+    if (day.pouring) {
+      // 국자로 붓는 줄기
+      _c.drawLine(const Offset(175, 129), const Offset(187, 113),
+          _line(const Color(0xFFC9CED9), 1.8));
+      _c.drawPath(
+          Path()
+            ..moveTo(165, 134)
+            ..quadraticBezierTo(163.2, 138, 163.5, 146),
+          _line(const Color(0xFFC9793A), 2.6));
+      const cup = Rect.fromLTWH(164, 127, 13, 9);
+      _c.drawArc(cup, 0, math.pi, true,
+          _shade(cup, const [Color(0xFFE2E6EE), Color(0xFF7C8291)]));
+      _oval(170.5, 131.5, 6.5, 1.8, _fill(const Color(0xFFC9793A)));
+    } else {
+      _c.drawLine(const Offset(233, 143), const Offset(241, 121),
+          _line(const Color(0xFFC9CED9), 1.8));
+    }
+  }
+
+  static const _leek = [Color(0xFF4FA24E), Color(0xFF8FD07A), Color(0xFFC9EBA9)];
+
+  void _ring(double x, double y, int i, [double size = 1]) {
+    _oval(x, y, 1.9 * size, 1.4 * size, _line(_leek[i % 3], 1.1 * size));
+  }
+
+  void _scallionTray() {
+    const r = Rect.fromLTWH(275, 123, 39, 25);
+    _round(r.shift(const Offset(0, 1.5)), 4, _fill(const Color(0x66000000)));
+    _round(r, 4, _shade(r, const [Color(0xFFDDE1EA), Color(0xFF9DA3B2)]));
+    _round(r.deflate(2), 3, _fill(const Color(0xFF3B5A3A)));
+    for (var i = 0; i < 48; i++) {
+      _ring(280 + (i * 17 % 30).toDouble(), 127.5 + (i * 11 % 17).toDouble(), i);
+    }
+  }
+
+  static Color _meatColor(double t) {
+    const raw = Color(0xFFF0A79B), done = Color(0xFFA85F35);
+    const burnt = Color(0xFF2B1B17);
+    if (t <= Balance.meatFrom) {
+      return Color.lerp(raw, done, t / Balance.meatFrom * .75)!;
+    }
+    return t <= Balance.meatTo
+        ? done
+        : Color.lerp(done, burnt, math.min(1, .6 + (t - Balance.meatTo)))!;
+  }
+
+  /// 보이는 쪽은 윗면이다.
+  void _meat(double x, double y, Chashu m, [double size = 1]) {
+    final top = m.sides[1 - m.down];
+    final color = _meatColor(top);
+    _oval(x, y + 1.6 * size, 11 * size, 6.2 * size,
+        _fill(Color.lerp(color, _ink, .5)!));
+    _oval(x, y, 11 * size, 6.2 * size, _fill(color));
+    // 돌돌 말린 비계
+    final fat = Color.lerp(const Color(0xFFFFE6D2), color,
+        top > Balance.meatTo ? .8 : .1)!;
+    _c.drawArc(
+        Rect.fromCenter(
+            center: Offset(x, y), width: 17 * size, height: 9 * size),
+        .4, 4.9, false, _line(fat, 1.2 * size));
+    _c.drawArc(
+        Rect.fromCenter(
+            center: Offset(x + size, y), width: 9 * size, height: 4.6 * size),
+        2.6, 4.4, false, _line(fat, 1.1 * size));
+  }
+
+  void _grill() {
+    const r = Rect.fromLTWH(24, 149, 36, 18);
+    _round(r, 3, _fill(const Color(0xFF1B1216)));
+    final heat = .55 + math.sin(day.time * 5) * .1;
+    _c.save();
+    _c.clipRRect(RRect.fromRectAndRadius(r, const Radius.circular(3)));
+    for (final x in [33.0, 51.0]) {
+      _glow(Offset(x, 159), 15, Color.fromRGBO(255, 96, 32, heat));
+    }
+    _c.restore();
+    for (var i = 0; i < 7; i++) {
+      _c.drawLine(Offset(27.0 + i * 5, 151), Offset(27.0 + i * 5, 165),
+          _line(const Color(0xFF5B5560), 1.3));
+    }
+    _text('차슈', 5, 149, size: 7.5);
+
+    // 아랫면 굽기 막대. 초록 칸에서 뒤집는다.
+    const full = 8.0, left = 6.0, w = 52.0;
+    _round(const Rect.fromLTWH(left, 170.5, w, 4.5), 2.2,
+        _fill(const Color(0xFF1E1218)));
+    _round(
+        const Rect.fromLTWH(left + Balance.meatFrom / full * w, 170.5,
+            (Balance.meatTo - Balance.meatFrom) / full * w, 4.5),
+        1, _fill(_green));
+    final m = day.grill;
+    if (m == null) return;
+    _meat(42, 157, m);
+    _steam(42, 152, .8);
+    _needle(left + math.min(m.sides[m.down] / full, 1) * w, 169, 176.5, m.burnt);
   }
 
   /// 옆에서 잘라 본 그릇. (x, y)는 윗면 가운데.
   void _bowl(double x, double y, Bowl b) {
-    const rows = 24;
-    double half(int i) => (24 - i * i / (rows * rows) * 11).roundToDouble();
-    for (var i = 0; i < rows; i++) {
-      _box(x - half(i), y + i, half(i) * 2, 1, _paper);
-      if (i >= rows - 3) continue;
-      final inner = half(i) - 2;
-      final level = 1 - (i + .5) / (rows - 3);
-      _box(x - inner, y + i, inner * 2, 1,
-          level <= b.broth ? _soup : const Color(0xFF3A2A2C));
-      if (b.cooked != null && i > (b.portions > 1 ? 4 : 7)) {
-        _box(x - inner + 3, y + i, inner * 2 - 6, 1,
-            i.isEven ? _noodle : _noodleDark);
+    const depth = 21.0;
+    Path cup(double half, double foot, double h) => Path()
+      ..moveTo(x - half, y)
+      ..cubicTo(x - half + 1, y + h * .6, x - foot - 4, y + h, x - foot, y + h)
+      ..lineTo(x + foot, y + h)
+      ..cubicTo(x + foot + 4, y + h, x + half - 1, y + h * .6, x + half, y)
+      ..close();
+    _oval(x, y + 28, 15, 2.6, _fill(const Color(0x66000000)));
+    _round(Rect.fromLTWH(x - 9, y + 23, 18, 5), 1.5,
+        _fill(const Color(0xFF8E2517)));
+    _c.drawPath(
+        cup(25, 11, 25),
+        _shade(Rect.fromLTWH(x - 25, y, 50, 25),
+            const [Color(0xFFE2583E), Color(0xFF9C2A1B)]));
+    final inner = cup(22.6, 9, depth + 1);
+    _c.drawPath(inner, _fill(const Color(0xFF2B1A1C)));
+    _c.save();
+    _c.clipPath(inner);
+    final level = y + (1 - b.broth) * depth;
+    if (b.broth > 0) {
+      final r = Rect.fromLTRB(x - 24, level, x + 24, y + depth + 2);
+      _c.drawRect(r, _shade(r, const [Color(0xFFCB7B3B), Color(0xFF7E3B18)]));
+    }
+    if (b.cooked != null) {
+      final top = b.portions > 1 ? 4.5 : 8.0;
+      for (var row = top; row < depth; row += 1.5) {
+        final n = (row * 2).round();
+        final path = Path()..moveTo(x - 20, y + row);
+        for (var i = 0; i < 5; i++) {
+          final up = (i + n).isEven ? -1.6 : 1.6;
+          path.relativeQuadraticBezierTo(4, up, 8, 0);
+        }
+        _c.drawPath(path, _line(n % 4 < 2 ? _noodle : _noodleDark, 1.25));
       }
     }
-    _box(x - 9, y + rows, 18, 2, const Color(0xFFD9C7A8));
+    if (b.broth > 0) {
+      _c.drawLine(Offset(x - 24, level), Offset(x + 24, level),
+          _line(const Color(0xCCFFC98A), .8));
+    }
+    _c.restore();
+
+    final surface = b.broth > .4
+        ? (1 - b.broth) * depth
+        : b.cooked != null
+            ? (b.portions > 1 ? 4.5 : 8.0)
+            : 17.0;
     final m = b.chashu;
-    if (m != null) _meat(x + 7, y + 6, m);
+    if (m != null) _meat(x + 8, y + surface + .5, m, .85);
     if (b.scallion) {
-      final surface = b.broth > .4
-          ? ((1 - b.broth) * (rows - 3)).roundToDouble()
-          : b.cooked != null
-              ? 7.0
-              : 18.0;
-      for (var i = 0; i < 6; i++) {
-        _box(x - 11 + i * 4, y + surface + (i % 2), 3, 2,
-            i.isEven ? _green : const Color(0xFF9BD47F));
+      for (var i = 0; i < 8; i++) {
+        _ring(x - 14 + i * 2.3, y + surface - .6 + (i % 3) * 1.1, i, .85);
       }
     }
     // 육수 선
-    final line = y + ((1 - Balance.brothLine) * (rows - 3)).roundToDouble();
+    const line = (1 - Balance.brothLine) * depth;
     for (var dx = -20.0; dx < 20; dx += 4) {
-      _box(x + dx, line, 2, 1, const Color(0xFFFF8A5C));
+      _c.drawLine(Offset(x + dx, y + line), Offset(x + dx + 1.8, y + line),
+          _line(const Color(0xCCFFF4E0), .7));
     }
-    _box(x - 29, line - 1, 4, 3, const Color(0xFFFF8A5C));
-    _box(x + 25, line - 1, 4, 3, const Color(0xFFFF8A5C));
+    for (final s in [-1, 1]) {
+      _c.drawPath(
+          Path()
+            ..moveTo(x + s * 25, y + line)
+            ..lineTo(x + s * 29, y + line - 2.4)
+            ..lineTo(x + s * 29, y + line + 2.4)
+            ..close(),
+          _fill(_gold));
+    }
+    if (b.broth > .4) _steam(x, y - 1);
   }
 
   void _inHand() {
-    final x = hand.at.dx.roundToDouble(), y = hand.at.dy.roundToDouble();
+    final x = hand.at.dx, y = hand.at.dy;
     switch (hand.held) {
       case Held.nothing:
         break;
       case Held.rawNoodles:
-        _noodleNest(x, y);
+        _nest(x, y);
       case Held.bowl:
         _bowl(x, y - 12, day.bowl);
       case Held.meat:
@@ -449,45 +854,73 @@ class StallPainter extends CustomPainter {
       case Held.strainer:
         final s = day.strainer;
         if (s == null) return;
-        _box(x + 8, y - 16, 3, 16, const Color(0xFF8A5A36));
-        _blob(x, y, 11, 8, const Color(0xFF949BA8));
-        _blob(x, y - 2, 9, 6, _noodle);
-        _box(x - 5, y - 3, 10, 1, _noodleDark);
-        for (var i = 0; i < Balance.shakesNeeded - s.shakes; i++) {
-          final k = (day.time * 2 + i * .37) % 1;
-          _box(x - 6 + i * 6, (y + 9 + k * 10).roundToDouble(), 2, 3, _water);
+        _c.drawLine(Offset(x + 9, y - 2), Offset(x + 17, y - 19),
+            _line(const Color(0xFF8A5532), 2.6));
+        final net = Rect.fromCenter(center: Offset(x, y - 2), width: 24, height: 22);
+        _c.drawArc(net, 0, math.pi, true,
+            _shade(net, const [Color(0xFFD5DAE4), Color(0xFF6C7282)]));
+        for (final dx in [-7.0, -3.5, 0.0, 3.5, 7.0]) {
+          _c.drawLine(Offset(x + dx, y), Offset(x + dx * .6, y + 7),
+              _line(const Color(0x66323644), .6));
         }
+        _nest(x, y - 3);
+        for (var i = 0; i < (Balance.shakesNeeded - s.shakes) * 2; i++) {
+          final k = (day.time * 1.8 + i * .29) % 1;
+          _oval(x - 7 + i * 2.8, y + 9 + k * 12, .9, 1.5,
+              _fill(Color.fromRGBO(169, 221, 242, 1 - k)));
+        }
+        _steam(x, y - 6);
     }
   }
 
+  // ---- 글자판과 화면
+
   void _hud() {
-    _box(0, 0, 320, 14, _ink);
-    _text('${game.number}일차', 5, 2);
+    const r = Rect.fromLTWH(0, 0, 320, 14);
+    _c.drawRect(r, _fill(const Color(0xF21A1320)));
+    _text('${game.number}일차', 6, 2);
     final left = day.timeLeft.ceil();
     _text(
         day.closing
             ? '영업 끝 · 남은 손님까지만'
             : '${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}',
-        160,
-        2,
-        color: left <= 30 ? const Color(0xFFFF8A5C) : _paper,
+        160, 2,
+        color: left <= 30 ? _orange : _paper,
         align: .5);
-    _text(won(day.money), 315, 2, color: _noodle, align: 1);
+    _text(won(day.money), 314, 2, color: _gold, align: 1);
   }
 
   void _button(Rect r, String label, {bool on = true}) {
-    _box(r.left - 1, r.top - 1, r.width + 2, r.height + 2,
-        on ? _paper : const Color(0xFF6E7480));
-    _box(r.left, r.top, r.width, r.height, on ? _red : const Color(0xFF3A3540));
+    _round(r.shift(const Offset(0, 1.8)), 7, _fill(const Color(0x88000000)));
+    _round(
+        r,
+        7,
+        on
+            ? _shade(r, const [Color(0xFFEB6446), Color(0xFFC03A26)])
+            : _fill(const Color(0xFF3B3340)));
+    _round(r.deflate(.6), 6.4,
+        _line(on ? const Color(0x80FFD9B0) : const Color(0x22FFFFFF), .7));
     _text(label, r.center.dx, r.top + 4,
-        size: 11, color: on ? _paper : const Color(0xFF949BA8), align: .5);
+        size: 11, color: on ? _paper : _muted, align: .5);
+  }
+
+  void _dim(double top, double bottom) {
+    const all = Rect.fromLTWH(0, 0, 320, 180);
+    _c.drawRect(
+        all,
+        _shade(all, [
+          Color.fromRGBO(20, 14, 30, top),
+          Color.fromRGBO(20, 14, 30, bottom),
+        ]));
   }
 
   void _title() {
-    _box(0, 0, 320, 180, _ink.withValues(alpha: .8));
-    _text('한 그릇만 더', 160, 36, size: 30, align: .5);
-    _text('${Balance.lastDay}일 안에 가게 빚 ${won(Balance.debt)}을 갚아야 한다', 160, 82,
-        size: 10, color: _noodle, align: .5);
+    _dim(.45, .88);
+    _glow(const Offset(160, 56), 110, const Color(0x40FF9A4A));
+    _text('한 그릇만 더', 161, 37.5, size: 32, color: const Color(0x99000000), align: .5);
+    _text('한 그릇만 더', 160, 36, size: 32, align: .5);
+    _text('${Balance.lastDay}일 안에 가게 빚 ${won(Balance.debt)}을 갚아야 한다', 160, 84,
+        size: 10, color: _gold, align: .5);
     if (game.canResume) {
       _text('${game.number}일차 · 남은 빚 ${won(game.debt)}', 160, 102,
           size: 9, align: .5);
@@ -499,31 +932,35 @@ class StallPainter extends CustomPainter {
   }
 
   void _night() {
-    _box(0, 0, 320, 180, _ink.withValues(alpha: .9));
+    _dim(.88, .94);
     _text('${game.number}일차 밤', 30, 6, size: 15);
     _text('가진 돈 ${won(game.money)}', 290, 5,
-        size: 10, color: _noodle, align: 1);
+        size: 10, color: _gold, align: 1);
     _text('남은 빚 ${won(game.debt)}', 290, 19,
-        size: 10, color: const Color(0xFFFF8A5C), align: 1);
+        size: 10, color: _orange, align: 1);
     if (day.phase == Phase.over) {
       int n(Fault f) => day.faults[f] ?? 0;
-      _text(
-          '번 돈 ${won(day.money)} · 대접 ${day.served}명 · 놓침 ${day.lost}명',
+      _text('번 돈 ${won(day.money)} · 대접 ${day.served}명 · 놓침 ${day.lost}명',
           160, 37, size: 9, align: .5);
       _text(
           '실수  면 ${n(Fault.noodle)} · 육수 ${n(Fault.broth)} · '
           '토핑 ${n(Fault.topping)}',
-          160, 51, size: 8, align: .5);
+          160, 51, size: 8, color: _muted, align: .5);
     }
     for (final g in Gear.values) {
       final r = Stall.shopRow(g.index);
       final owned = game.gear.contains(g), can = game.canBuy(g);
-      _box(r.left, r.top, r.width, r.height,
-          can ? const Color(0xFF6B4129) : const Color(0xFF2C2732));
-      final color = can ? _paper : const Color(0xFF949BA8);
-      _text(g.label, r.left + 7, r.top + 5, size: 10, color: color);
-      _text(g.effect, r.left + 70, r.top + 6, size: 8, color: color);
-      _text(owned ? '있음' : won(g.cost), r.right - 7, r.top + 5,
+      _round(
+          r,
+          6,
+          can
+              ? _shade(r, const [Color(0xFF8A5433), Color(0xFF643923)])
+              : _fill(const Color(0xFF2C2433)));
+      _round(r, 6, _line(Color(can ? 0x66FFD08A : 0x1AFFFFFF), .6));
+      final color = can ? _paper : _muted;
+      _text(g.label, r.left + 9, r.top + 5, size: 10, color: color);
+      _text(g.effect, r.left + 70, r.top + 6.4, size: 8, color: color);
+      _text(owned ? '있음' : won(g.cost), r.right - 9, r.top + 5,
           size: 10, color: owned ? _green : color, align: 1);
     }
     _button(Stall.leftButton, '빚 갚기', on: game.money > 0);
@@ -531,16 +968,19 @@ class StallPainter extends CustomPainter {
   }
 
   void _ending() {
-    _box(0, 0, 320, 180, _ink.withValues(alpha: .9));
-    final won_ = game.debt == 0;
-    _text(won_ ? '빚을 다 갚았다!' : '가게를 넘겼다', 160, 34,
-        size: 24, color: won_ ? _noodle : const Color(0xFFFF8A5C), align: .5);
+    _dim(.8, .94);
+    final paidOff = game.debt == 0;
+    if (paidOff) _glow(const Offset(160, 52), 120, const Color(0x55FFB050));
+    _text(paidOff ? '빚을 다 갚았다!' : '가게를 넘겼다', 160, 34,
+        size: 24, color: paidOff ? _gold : _orange, align: .5);
     _text(
-        won_
+        paidOff
             ? '${game.number}일 만에 골목의 불을 지켰다'
             : '${won(game.debt)}이 모자랐다',
         160, 76, size: 11, align: .5);
-    if (won_) _text('남은 돈 ${won(game.money)}', 160, 98, size: 10, align: .5);
+    if (paidOff) {
+      _text('남은 돈 ${won(game.money)}', 160, 98, size: 10, align: .5);
+    }
     _button(Stall.button, '처음으로');
   }
 

@@ -175,16 +175,12 @@ class _StallScreenState extends State<StallScreen>
 
   @override
   Widget build(BuildContext context) {
-    final ratio = MediaQuery.devicePixelRatioOf(context);
     return Scaffold(
       backgroundColor: Colors.black,
       body: LayoutBuilder(
         builder: (context, box) {
-          final fit = math.min(
+          _scale = math.min(
               box.maxWidth / Stall.width, box.maxHeight / Stall.height);
-          // 도트 크기가 고르도록 실제 픽셀의 정수배로 맞춘다.
-          final whole = (fit * ratio).floor() / ratio;
-          _scale = whole > 0 ? whole : fit;
           return Center(
             child: Listener(
               behavior: HitTestBehavior.opaque,
