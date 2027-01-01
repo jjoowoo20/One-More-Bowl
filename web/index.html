@@ -23,16 +23,39 @@
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="ramen">
-  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <meta name="apple-mobile-web-app-title" content="한 그릇만 더">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png?v=2">
 
   <!-- Favicon -->
-  <link rel="icon" type="image/png" href="favicon.png"/>
+  <link rel="icon" type="image/png" href="favicon.png?v=2"/>
 
   <title>한 그릇만 더</title>
   <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#1A1018">
+  <meta property="og:title" content="한 그릇만 더">
+  <meta property="og:description" content="밤 골목 라멘 포장마차. 할당을 못 채우면 끝!">
+  <meta property="og:image" content="https://jjoowoo20.github.io/One-More-Bowl/icons/Icon-512.png">
+  <style>
+    html, body {
+      margin: 0; height: 100%; background: #000; overflow: hidden;
+      overscroll-behavior: none; touch-action: none;
+      -webkit-user-select: none; user-select: none;
+      -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+    }
+    #loading {
+      position: fixed; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 18px;
+      background: #1A1018; color: #FFF4E0; font: 700 18px sans-serif;
+    }
+    #loading img { width: 128px; animation: simmer 1.1s ease-in-out infinite alternate; }
+    @keyframes simmer { to { transform: translateY(-8px) rotate(3deg); } }
+  </style>
 </head>
 <body>
+  <div id="loading"><img src="icons/Icon-192.png" alt="">육수 끓이는 중…</div>
+  <script>
+    addEventListener('flutter-first-frame', () => document.getElementById('loading').remove());
+  </script>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader

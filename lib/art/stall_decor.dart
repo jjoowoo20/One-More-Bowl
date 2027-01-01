@@ -431,70 +431,6 @@ extension _Decor on StallPainter {
     }
   }
 
-  /// 흰 눈썹과 수염.
-  void _grandpaLook(double x, double sway) {
-    const white = Color(0xFFF4F1EA);
-    _c.save();
-    _c.translate(0, sway);
-    for (final s in [-1, 1]) {
-      _c.drawLine(
-        Offset(x + s * 2.6, 73.4),
-        Offset(x + s * 7.6, 72.2),
-        _line(white, 2),
-      );
-      _c.drawPath(
-        Path()
-          ..moveTo(x, 81)
-          ..quadraticBezierTo(x + s * 4, 79.6, x + s * 7, 83),
-        _line(white, 1.9),
-      );
-    }
-    _c.drawPath(
-      Path()
-        ..moveTo(x - 5, 86)
-        ..quadraticBezierTo(x - 3, 96, x, 98)
-        ..quadraticBezierTo(x + 3, 96, x + 5, 86)
-        ..quadraticBezierTo(x, 88.5, x - 5, 86)
-        ..close(),
-      _fill(white),
-    );
-    _c.restore();
-  }
-
-  /// 빨간 코와 볼, 머리에 묶은 넥타이.
-  void _drunkLook(double x, double sway) {
-    _c.save();
-    _c.translate(0, sway);
-    for (final s in [-1, 1]) {
-      _glow(Offset(x + s * 6.6, 80), 6, const Color(0xCCFF5A4A));
-    }
-    _oval(x, 80, 1.9, 1.5, _fill(const Color(0xFFF0604E)));
-    _c.drawPath(
-      Path()
-        ..moveTo(x - 12.4, 70)
-        ..quadraticBezierTo(x, 64.5, x + 12.4, 70),
-      _line(_red, 3),
-    );
-    _c.drawPath(
-      Path()
-        ..moveTo(x + 12, 69)
-        ..lineTo(x + 17, 74)
-        ..lineTo(x + 15.5, 83)
-        ..lineTo(x + 12.5, 80)
-        ..close(),
-      _fill(_red),
-    );
-    _c.restore();
-    for (var i = 0; i < 3; i++) {
-      final k = (fx.t * .5 + i / 3) % 1;
-      _c.drawCircle(
-        Offset(x + 15 + math.sin(fx.t * 3 + i) * 3, 72 - k * 16),
-        1 + k * 1.6,
-        _line(Color.fromRGBO(255, 190, 210, 1 - k), .8),
-      );
-    }
-  }
-
   // ---- 손님과 주고받기
 
   /// 진상이 사고 치기 직전이거나, 손님이 부탁할 때 머리 옆에 뜬다.
@@ -646,48 +582,6 @@ extension _Decor on StallPainter {
 
   // ---- 돌발 손님
 
-  /// 선글라스, 금목걸이, 콧수염.
-  void _rudeLook(double x, double sway) {
-    _c.drawArc(
-      Rect.fromCenter(center: Offset(x, 91), width: 17, height: 17),
-      .25,
-      math.pi - .5,
-      false,
-      _line(_gold, 1.7),
-    );
-    _c.drawCircle(Offset(x, 100), 2.2, _fill(_gold));
-    _c.save();
-    _c.translate(0, sway);
-    for (final s in [-1, 1]) {
-      _round(
-        Rect.fromCenter(
-          center: Offset(x + s * 4.9, 76.8),
-          width: 8.6,
-          height: 6.2,
-        ),
-        2.4,
-        _fill(const Color(0xFF1B1520)),
-      );
-      _c.drawLine(
-        Offset(x + s * 4.9 - 2.2, 75.6),
-        Offset(x + s * 4.9 - .4, 75.2),
-        _line(const Color(0x99FFFFFF), .9),
-      );
-    }
-    _c.drawLine(
-      Offset(x - 2, 76),
-      Offset(x + 2, 76),
-      _line(const Color(0xFF1B1520), 1.2),
-    );
-    _c.drawPath(
-      Path()
-        ..moveTo(x - 4.4, 82.2)
-        ..quadraticBezierTo(x, 79.6, x + 4.4, 82.2),
-      _line(const Color(0xFF2A1E26), 1.5),
-    );
-    _c.restore();
-  }
-
   /// 단체 손님이 맞춰 두른 머리띠.
   void _headband(double x, double sway) {
     _c.save();
@@ -712,7 +606,7 @@ extension _Decor on StallPainter {
 
   void _badge(String s, Rect bubble, Color color) {
     final w = _width(s, 6.5) + 7;
-    final r = Rect.fromLTWH(bubble.right - w - 1, bubble.bottom - 4, w, 9);
+    final r = Rect.fromLTWH(bubble.right - w - 1, bubble.bottom - 1.4, w, 9);
     _round(r, 4.5, _fill(color));
     _round(r, 4.5, _line(_paper, .7));
     _text(s, r.center.dx, r.top + .6, size: 6.5, align: .5);

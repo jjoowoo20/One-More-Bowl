@@ -41,8 +41,8 @@ abstract final class Stall {
 
   /// 동전이 빨려 들어가는 곳.
   static const purse = Offset(232, 7);
-  static const speaker = Rect.fromLTWH(38, 0, 18, 14);
-  static const fever = Rect.fromLTWH(58, 0, 58, 16);
+  static const speaker = Rect.fromLTWH(37, 0, 20, 17);
+  static const fever = Rect.fromLTWH(58, 0, 60, 17);
   static const nextButton = Rect.fromLTWH(100, 150, 120, 22);
   static const leftButton = Rect.fromLTWH(48, 138, 108, 22);
   static const rightButton = Rect.fromLTWH(164, 138, 108, 22);

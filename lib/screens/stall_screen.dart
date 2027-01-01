@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -9,6 +10,7 @@ import '../art/layout.dart';
 import '../art/stall_painter.dart';
 import '../game/campaign.dart';
 import '../game/ramen_day.dart';
+import '../game/fullscreen.dart';
 import '../game/sound.dart';
 
 class StallScreen extends StatefulWidget {
@@ -93,7 +95,11 @@ class _StallScreenState extends State<StallScreen>
     final r = _day.runner;
     if (r != null) {
       final spot = Stall.runner(r.seat, _day.seats.length, r.k);
-      if (Rect.fromCenter(center: spot, width: 58, height: 66).contains(at)) {
+      if (Rect.fromCenter(
+        center: spot,
+        width: _hand.mouse ? 58 : 76,
+        height: _hand.mouse ? 66 : 82,
+      ).contains(at)) {
         _day.catchRunner();
         return;
       }
@@ -168,35 +174,38 @@ class _StallScreenState extends State<StallScreen>
 
   void _up(PointerUpEvent e) {
     if (e.pointer != _pointer) return;
-    final at = e.localPosition / _scale;
+    final at = _hand.at = e.localPosition / _scale;
+    // 손가락은 손끝이나, 그 위에 그려진 물건 중 하나만 닿아도 놓는다.
+    bool over(Rect r) => r.contains(at) || r.contains(_hand.shown);
+    if (!_hand.mouse) goFullscreen();
     switch (_hand.held) {
       case Held.nothing:
         if (_meatPress != null) _day.flipMeat();
       case Held.meat:
-        if (Stall.bowl.contains(at)) {
+        if (over(Stall.bowl)) {
           _day.dropMeatInBowl();
-        } else if (Stall.trash.contains(at)) {
+        } else if (over(Stall.trash)) {
           _day.tossMeat();
         } else {
           _day.putBackMeat();
         }
       case Held.rawNoodles:
-        final pot = _potAt(at);
+        final pot = _potAt(at) ?? _potAt(_hand.shown);
         if (pot != null) _day.addNoodles(pot);
       case Held.strainer:
-        if (Stall.bowl.contains(at)) {
+        if (over(Stall.bowl)) {
           _day.dropInBowl();
-        } else if (Stall.trash.contains(at)) {
+        } else if (over(Stall.trash)) {
           _day.tossNoodles();
         } else {
           _day.putBack();
         }
       case Held.bowl:
-        if (Stall.trash.contains(at)) {
+        if (over(Stall.trash)) {
           _day.tossBowl();
         } else {
           for (var i = 0; i < _day.seats.length; i++) {
-            if (Stall.seat(i, _day.seats.length).contains(at)) _day.serve(i);
+            if (over(Stall.seat(i, _day.seats.length))) _day.serve(i);
           }
         }
     }
@@ -231,11 +240,17 @@ class _StallScreenState extends State<StallScreen>
       backgroundColor: Colors.black,
       body: LayoutBuilder(
         builder: (context, box) {
+          // 휴대폰을 세로로 들면 화면을 눕혀서 꽉 채운다.
+          final phone =
+              defaultTargetPlatform == TargetPlatform.android ||
+              defaultTargetPlatform == TargetPlatform.iOS;
+          final sideways = phone && box.maxHeight > box.maxWidth;
+          if (sideways) box = box.flipped;
           _scale = math.min(
             box.maxWidth / Stall.width,
             box.maxHeight / Stall.height,
           );
-          return Center(
+          final stall = Center(
             child: Listener(
               behavior: HitTestBehavior.opaque,
               onPointerHover: _hover,
@@ -250,6 +265,7 @@ class _StallScreenState extends State<StallScreen>
               ),
             ),
           );
+          return sideways ? RotatedBox(quarterTurns: 1, child: stall) : stall;
         },
       ),
     );

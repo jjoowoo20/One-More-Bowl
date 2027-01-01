@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ramen/art/layout.dart';
@@ -87,5 +88,31 @@ void main() {
     expect(game.day.bowl.chashu!.good, true);
     expect(game.day.grill, null);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('휴대폰을 세로로 들면 눕혀서 꽉 채우고, 손가락으로도 된다', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final game = Campaign(random: Random(1));
+    await tester.pumpWidget(RamenApp(game: game));
+    final stall = find.byKey(const Key('stall'));
+    final area = tester.getRect(stall);
+    expect(area.height, greaterThan(690));
+    expect(area.width, lessThanOrEqualTo(390));
+    final box = tester.renderObject<RenderBox>(stall);
+    Offset at(Offset p) =>
+        box.localToGlobal(p * (box.size.width / Stall.width));
+
+    await tester.tapAt(at(Stall.titleMain.center));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(game.stage, Stage.day);
+    await tester.dragFrom(
+      at(Stall.noodles(grill: false).center),
+      at(Stall.potArea.center) - at(Stall.noodles(grill: false).center),
+    );
+    expect(game.day.pots[0], isNotNull);
+    debugDefaultTargetPlatformOverride = null;
   });
 }

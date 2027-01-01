@@ -4,97 +4,10 @@ part of 'stall_painter.dart';
 extension _People on StallPainter {
   static const _rim = Color(0x66FFD09A);
 
-  /// 머리를 크게 그려 귀여운 비율로 만든다.
-  static const _headSize = 1.13;
-
-  void _headScale(double x) {
-    _c.translate(x, 89);
-    _c.scale(_headSize);
-    _c.translate(-x, -89);
-  }
-
   static Color _up(Color c, double k) =>
       Color.lerp(c, const Color(0xFFFFE9C8), k)!;
   static Color _deep(Color c, double k) =>
       Color.lerp(c, const Color(0xFF1C1230), k)!;
-
-  void _customer(Customer c, double x, {bool running = false}) {
-    final rude = c.kind == Kind.rude, student = c.kind == Kind.student;
-    final grandpa = c.kind == Kind.grandpa, drunk = c.kind == Kind.drunk;
-    final n = c.look;
-    const skins = [
-      Color(0xFFF7CDA4),
-      Color(0xFFEBB78C),
-      Color(0xFFFBDCC0),
-      Color(0xFFD99F74),
-    ];
-    const hairs = [
-      Color(0xFF2E2230),
-      Color(0xFF6A3F28),
-      Color(0xFF2B3350),
-      Color(0xFF8C5A34),
-      Color(0xFF45262A), //
-    ];
-    final skin = rude ? const Color(0xFFE3A578) : skins[(n * 3 + 1) % 4];
-    final hair = grandpa ? const Color(0xFFD9D5CF) : hairs[(n * 2) % 5];
-    final eating = c.receipt != null && !running;
-    final happy = eating && c.receipt!.faults.isEmpty;
-    final angry = !eating && !running && (rude || c.patienceLeft < .3);
-    final sway = eating
-        ? math.sin(c.ate * 7) * .9
-        : math.sin(fx.t * (drunk ? 2.6 : 1.6) + n) * (drunk ? 2.4 : .4);
-    final breath = math.sin(fx.t * 2 + n) * .5;
-    final build = rude ? 27.0 : const [22.5, 25.0, 21.0][n % 3];
-    final style = grandpa
-        ? 6
-        : rude
-        ? 3
-        : drunk
-        ? 0
-        : (n * 5 + (student ? 1 : 0)) % 6;
-
-    // 아래에서 쑥 올라와 앉고, 다 먹으면 내려간다.
-    final rise = running ? 1.0 : StallPainter._presence(c);
-    _c.save();
-    _c.translate(0, (1 - rise) * 54);
-    if (running) _c.translate(0, -math.sin(fx.t * 17).abs() * 7);
-
-    _c.save();
-    _c.translate(x, 0);
-    // 뒤로 번지는 그림자가 배경에서 사람을 띄운다.
-    _glow(const Offset(-3, 88), 36, const Color(0x66100A1E));
-    _c.save();
-    _c.translate(0, sway);
-    _headScale(0);
-    _hairBack(style, hair);
-    _c.restore();
-
-    _c.save();
-    _c.translate(0, breath);
-    _body(c, build, skin);
-    _c.restore();
-
-    _c.translate(0, sway);
-    _headScale(0);
-    _face(skin, n, grandpa || rude);
-    _features(c, skin, hair, eating: eating, happy: happy, angry: angry);
-    _hairFront(style, hair, n.isOdd);
-    if (style == 5) _cap(n);
-    if (grandpa) _flatCap();
-    if (!rude && !grandpa && n % 4 == 2) _glasses();
-    if (angry && !rude) _vein();
-    _c.restore();
-
-    _c.save();
-    _headScale(x);
-    if (rude) _rudeLook(x, sway);
-    if (grandpa) _grandpaLook(x, sway);
-    if (drunk) _drunkLook(x, sway);
-    if (c.group != null) _headband(x, sway);
-    _c.restore();
-    if (eating) _eating(c, x, skin);
-    _c.restore();
-  }
 
   /// 모양을 채우고 오른쪽 가장자리에 등불 빛을 입힌다.
   void _solid(Path p, Color color, {double light = .2, double dark = .24}) {
@@ -186,11 +99,11 @@ extension _People on StallPainter {
 
     // 목. 턱 아래에 그늘이 진다.
     final neck = Path()
-      ..moveTo(-4.4, 82)
-      ..lineTo(4.4, 82)
-      ..quadraticBezierTo(4.4, 90, 6.5, 92.5)
+      ..moveTo(-3.5, 82)
+      ..lineTo(3.5, 82)
+      ..quadraticBezierTo(3.5, 90, 6, 92.5)
       ..quadraticBezierTo(0, 97, -6.5, 92.5)
-      ..quadraticBezierTo(-4.4, 90, -4.4, 82)
+      ..quadraticBezierTo(-3.5, 90, -3.5, 82)
       ..close();
     _solid(neck, _deep(skin, .1));
     _c.save();
@@ -522,160 +435,6 @@ extension _People on StallPainter {
     }
   }
 
-  // ---- 얼굴
-
-  void _face(Color skin, int n, bool square) {
-    final w = square ? 12.2 : const [11.8, 12.2, 11.5][n % 3];
-    for (final s in [-1, 1]) {
-      _solid(
-        Path()..addOval(
-          Rect.fromCenter(
-            center: Offset(s * (w + .1), 78.4),
-            width: 4.6,
-            height: 5.6,
-          ),
-        ),
-        skin,
-      );
-      _oval(s * (w + .2), 78.5, 1.1, 1.6, _fill(const Color(0x66E8836C)));
-    }
-    // 볼이 통통한 동그란 얼굴
-    final face = Path()
-      ..moveTo(-w, 74)
-      ..cubicTo(-w, 59, w, 59, w, 74)
-      ..cubicTo(w + .6, 83.5, 7.5, 88.6, 0, 88.6)
-      ..cubicTo(-7.5, 88.6, -w - .6, 83.5, -w, 74)
-      ..close();
-    _c.drawPath(
-      face,
-      Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(.2, -.1),
-          radius: .85,
-          colors: [_up(skin, .4), skin, _deep(skin, .07)],
-          stops: const [0, .68, 1],
-        ).createShader(face.getBounds()),
-    );
-    _c.save();
-    _c.clipPath(face);
-    _oval(0, 64, 13, 7, _fill(_deep(skin, .45).withValues(alpha: .16)));
-    for (final s in [-1, 1]) {
-      _glow(Offset(s * 8, 82.4), 4.6, const Color(0xB3FF8F86));
-    }
-    _c.restore();
-  }
-
-  void _features(
-    Customer c,
-    Color skin,
-    Color hair, {
-    required bool eating,
-    required bool happy,
-    required bool angry,
-  }) {
-    final n = c.look;
-    const dark = Color(0xFF3A2530);
-    const irises = [Color(0xFF8A5230), Color(0xFF4F7A60), Color(0xFF506AA0)];
-    final blink = (fx.t + n * 1.37) % 3.8 < .13;
-    final sleepy = c.kind == Kind.drunk;
-    // 진상의 눈은 선글라스가 가린다.
-    for (final s in c.kind == Kind.rude ? const <int>[] : const [-1, 1]) {
-      final ex = s * 5.2;
-      if (eating || blink || sleepy) {
-        // 먹을 때와 기분 좋을 때는 웃는 눈
-        final up = eating && !happy ? -1.0 : 1.0;
-        _c.drawPath(
-          Path()
-            ..moveTo(ex - 2.5, 78.8 + up * .5)
-            ..quadraticBezierTo(ex, 78.8 - up * 2.9, ex + 2.5, 78.8 + up * .5),
-          _line(dark, 1.3),
-        );
-      } else {
-        final look = ((hand.at.dx - 160) / 160).clamp(-1.0, 1.0) * .5;
-        final eye = Rect.fromCenter(
-          center: Offset(ex + look, 78),
-          width: 4.9,
-          height: 6.3,
-        );
-        _c.drawOval(eye, _fill(dark));
-        _c.save();
-        _c.clipPath(Path()..addOval(eye.deflate(.5)));
-        _oval(ex + look, 80.6, 2.3, 2.4, _fill(irises[n % 3]));
-        _c.restore();
-        _c.drawCircle(
-          Offset(ex + look + .8, 76.5),
-          1.15,
-          _fill(const Color(0xFFFFFFFF)),
-        );
-        _c.drawCircle(
-          Offset(ex + look - .9, 79.5),
-          .55,
-          _fill(const Color(0xCCFFFFFF)),
-        );
-        if (n % 3 == 1) {
-          for (final d in [0.0, 1.2]) {
-            _c.drawLine(
-              Offset(ex + s * (2.2 - d * .1), 76 - d),
-              Offset(ex + s * (3.6 - d * .5), 75 - d),
-              _line(dark, .8),
-            );
-          }
-        }
-      }
-      // 짧고 동글한 눈썹
-      _c.drawPath(
-        Path()
-          ..moveTo(ex - s * 1.8, angry ? 73.9 : 72.4)
-          ..quadraticBezierTo(
-            ex,
-            angry ? 72.5 : 71.4,
-            ex + s * 1.8,
-            angry ? 71.9 : 72.2,
-          ),
-        _line(_deep(hair, .15), 1.3),
-      );
-    }
-    _oval(0, 80.8, .9, .6, _fill(const Color(0x99D9796A)));
-    if (eating) {
-      final open = 1.1 + math.sin(c.ate * 7).abs() * 1.1;
-      _oval(0, 84.2, 1.9, open, _fill(const Color(0xFF8E3A3C)));
-      _oval(
-        0,
-        84.2 + open * .45,
-        1.2,
-        open * .45,
-        _fill(const Color(0xFFF29089)),
-      );
-    } else if (angry) {
-      // 뾰로통한 입
-      _c.drawPath(
-        Path()
-          ..moveTo(-1.7, 84.6)
-          ..quadraticBezierTo(0, 82.6, 1.7, 84.6),
-        _line(const Color(0xFF8E4440), 1.1),
-      );
-    } else {
-      _c.drawPath(
-        Path()
-          ..moveTo(-2.3, 83)
-          ..quadraticBezierTo(-1.1, 84.9, 0, 83.3)
-          ..quadraticBezierTo(1.1, 84.9, 2.3, 83),
-        _line(const Color(0xFF8E4440), 1),
-      );
-    }
-  }
-
-  void _glasses() {
-    final frame = _line(const Color(0xFF6A4030), .95);
-    for (final s in [-1, 1]) {
-      final at = Offset(s * 5.3, 78);
-      _c.drawCircle(at, 4.5, _fill(const Color(0x1FCFEFFF)));
-      _c.drawCircle(at, 4.5, frame);
-      _c.drawLine(Offset(s * 9.7, 77.4), Offset(s * 12, 76.8), frame);
-    }
-    _c.drawLine(const Offset(-.9, 77.4), const Offset(.9, 77.4), frame);
-  }
-
   void _vein() {
     final beat = 1 + .2 * math.sin(fx.t * 9);
     _c.save();
@@ -694,281 +453,818 @@ extension _People on StallPainter {
     _c.restore();
   }
 
-  // ---- 머리
+  // ---- 애니메이션풍 머리
+  // 머리는 턱이 (0, 90), 정수리가 (0, 55)쯤인 칸에 그린다.
 
-  void _strands(Path p, Color hair, {bool curly = false}) {
-    _solid(p, hair, light: .12, dark: .28);
-    _c.save();
-    _c.clipPath(p);
-    if (!curly) {
-      for (var i = -6; i <= 6; i++) {
-        final light = i % 3 == 0;
-        _c.drawPath(
-          Path()
-            ..moveTo(i * .7 + 2, 57)
-            ..cubicTo(i * 1.9, 61, i * 2.5, 66, i * 2.35, 80),
-          _line(
-            (light ? _up(hair, .4) : _deep(hair, .55)).withValues(
-              alpha: light ? .5 : .45,
-            ),
-            light ? .8 : .7,
-          ),
-        );
+  static const _skins = [
+    Color(0xFFFFE8DA),
+    Color(0xFFFFDFC9),
+    Color(0xFFF9D2B6),
+  ];
+
+  /// 머리색: 뿌리, 끝, 윤기.
+  static const _hairs = [
+    (Color(0xFF4A3F63), Color(0xFF8A5FA0), Color(0xFFC9B4F0)),
+    (Color(0xFFF4D48E), Color(0xFFF0A878), Color(0xFFFFF6D8)),
+    (Color(0xFFCFD6F0), Color(0xFF9DB0E4), Color(0xFFFFFFFF)),
+    (Color(0xFF9A6248), Color(0xFFD99A68), Color(0xFFFFD9AE)),
+    (Color(0xFFF2B4C6), Color(0xFFD884B8), Color(0xFFFFEFF4)),
+    (Color(0xFF45588C), Color(0xFF7FB0DC), Color(0xFFC4E2FF)),
+    (Color(0xFFA6DACB), Color(0xFF66A9BC), Color(0xFFEFFFF8)),
+  ];
+
+  static const _irises = [
+    (Color(0xFF5A2E7A), Color(0xFFC79AF0)),
+    (Color(0xFF1F5F86), Color(0xFF7FE0EC)),
+    (Color(0xFF8A3A2C), Color(0xFFFFB469)),
+    (Color(0xFF2F6B4C), Color(0xFFA6EBA0)),
+    (Color(0xFF8C2F5C), Color(0xFFFF9FC0)),
+  ];
+
+  void _headSpace(double x) {
+    _c.translate(x, 92);
+    _c.scale(1.08);
+    _c.translate(-x, -90);
+  }
+
+  static Path _facePath() => Path()
+    ..moveTo(-11.6, 70)
+    ..cubicTo(-11.9, 77, -11.2, 81, -8.8, 84.2)
+    ..cubicTo(-6.2, 87.5, -2.4, 89.7, 0, 90)
+    ..cubicTo(2.4, 89.7, 6.2, 87.5, 8.8, 84.2)
+    ..cubicTo(11.2, 81, 11.9, 77, 11.6, 70)
+    ..cubicTo(11, 57, -11, 57, -11.6, 70)
+    ..close();
+
+  /// 뾰족한 가닥이 겹치는 앞머리. 오른쪽에서 왼쪽으로 끝과 골을 잇는다.
+  static Path _bangs(int cut) {
+    final (tips, dips) = switch (cut) {
+      // 일자에 가까운 앞머리
+      0 => (
+        const [
+          (12.0, 80.0),
+          (7.6, 77.0),
+          (2.8, 76.0),
+          (-2.2, 76.6),
+          (-7.0, 76.4),
+          (-12.0, 80.0),
+        ],
+        const [
+          (10.0, 70.5),
+          (5.2, 69.5),
+          (.4, 69.8),
+          (-4.6, 69.5),
+          (-9.8, 70.5),
+        ],
+      ),
+      // 가운데 가르마
+      1 => (
+        const [
+          (12.6, 83.0),
+          (9.0, 78.0),
+          (5.0, 74.5),
+          (-3.6, 74.5),
+          (-8.4, 78.4),
+          (-12.6, 83.0),
+        ],
+        const [
+          (10.8, 72.0),
+          (7.0, 69.5),
+          (.8, 62.5),
+          (-6.0, 69.5),
+          (-10.6, 72.0),
+        ],
+      ),
+      // 한쪽으로 넘긴 머리
+      2 => (
+        const [
+          (12.6, 81.0),
+          (9.4, 75.0),
+          (-1.0, 77.0),
+          (-5.4, 78.4),
+          (-9.0, 78.0),
+          (-12.6, 82.0),
+        ],
+        const [
+          (10.8, 69.5),
+          (5.6, 63.5),
+          (-3.2, 71.5),
+          (-7.2, 72.5),
+          (-10.8, 73.0),
+        ],
+      ),
+      // 짧고 부스스한 머리
+      _ => (
+        const [
+          (12.8, 76.5),
+          (8.4, 74.5),
+          (4.4, 77.2),
+          (-.4, 74.4),
+          (-5.0, 77.6),
+          (-9.0, 74.6),
+          (-12.8, 77.0),
+        ],
+        const [
+          (10.6, 69.5),
+          (6.6, 69.0),
+          (2.0, 69.0),
+          (-2.8, 69.2),
+          (-7.2, 69.5),
+          (-10.8, 70.0),
+        ],
+      ),
+    };
+    final p = Path()..moveTo(-13.4, 75);
+    if (cut == 3) {
+      for (final (x, y) in const [
+        (-17.0, 69.0),
+        (-14.2, 65.5),
+        (-17.2, 60.5),
+        (-11.6, 59.0),
+        (-10.4, 53.5),
+        (-4.6, 56.2), //
+        (-.6, 51.6),
+        (3.4, 55.6),
+        (9.6, 53.0),
+        (10.8, 58.4),
+        (16.6, 59.8),
+        (14.2, 65.0),
+        (17.0, 69.4),
+      ]) {
+        p.lineTo(x, y);
+      }
+      p.lineTo(13.4, 75);
+    } else {
+      p.cubicTo(-16.6, 49.5, 16.6, 49.5, 13.4, 75);
+    }
+    for (var i = 0; i < tips.length; i++) {
+      final (x, y) = tips[i];
+      if (i == 0) {
+        p.quadraticBezierTo(13.4, y - 2, x, y);
+      } else {
+        final (dx, dy) = dips[i - 1];
+        final (px, py) = tips[i - 1];
+        p.quadraticBezierTo(px - 1.3, py - 4, dx, dy);
+        p.quadraticBezierTo(dx - .3, y - 3.4, x, y);
       }
     }
-    // 정수리의 윤기
+    return p
+      ..quadraticBezierTo(-13.6, 79, -13.4, 75)
+      ..close();
+  }
+
+  static Path _sideLock(int s, double length) => Path()
+    ..moveTo(s * 9.8, 68)
+    ..cubicTo(s * 15.2, 74, s * 14.8, 84, s * 12.4, 84 + length)
+    ..cubicTo(s * 11.6, 86, s * 10.8, 80, s * 9.8, 68)
+    ..close();
+
+  static Path _backHair(int length) {
+    final p = Path();
+    switch (length) {
+      case 0: // 긴 머리
+        p
+          ..moveTo(-14.2, 70)
+          ..cubicTo(-17.5, 84, -18, 98, -20.5, 112)
+          ..quadraticBezierTo(-15, 112, -12.5, 107)
+          ..quadraticBezierTo(-10, 114, -5.5, 114)
+          ..lineTo(5.5, 114)
+          ..quadraticBezierTo(10, 114, 12.5, 107)
+          ..quadraticBezierTo(15, 112, 20.5, 112)
+          ..cubicTo(18, 98, 17.5, 84, 14.2, 70)
+          ..cubicTo(14, 49, -14, 49, -14.2, 70)
+          ..close();
+      case 1: // 단발
+        p
+          ..moveTo(-14.4, 70)
+          ..cubicTo(-17, 80, -16.5, 88, -18, 93.5)
+          ..quadraticBezierTo(-12, 96.5, -7, 92.5)
+          ..lineTo(7, 92.5)
+          ..quadraticBezierTo(12, 96.5, 18, 93.5)
+          ..cubicTo(16.5, 88, 17, 80, 14.4, 70)
+          ..cubicTo(14, 49, -14, 49, -14.4, 70)
+          ..close();
+      case 2: // 양갈래
+        p.addOval(
+          Rect.fromCenter(center: const Offset(0, 71), width: 29, height: 32),
+        );
+        for (final s in [-1, 1]) {
+          p
+            ..moveTo(s * 11, 64)
+            ..cubicTo(s * 21, 61, s * 25, 76, s * 21.5, 92)
+            ..quadraticBezierTo(s * 20.5, 100, s * 22.5, 106)
+            ..quadraticBezierTo(s * 15.5, 103, s * 14.8, 92)
+            ..quadraticBezierTo(s * 15, 80, s * 11, 64)
+            ..close();
+        }
+      default: // 짧은 머리
+        p
+          ..moveTo(-14, 72)
+          ..quadraticBezierTo(-15.5, 82, -12.5, 88)
+          ..lineTo(-8, 85)
+          ..lineTo(8, 85)
+          ..lineTo(12.5, 88)
+          ..quadraticBezierTo(15.5, 82, 14, 72)
+          ..cubicTo(14, 51, -14, 51, -14, 72)
+          ..close();
+    }
+    return p;
+  }
+
+  static Path _beastEars(bool round) {
+    final p = Path();
+    for (final s in [-1, 1]) {
+      if (round) {
+        p.addOval(Rect.fromCircle(center: Offset(s * 11.2, 58.6), radius: 4.8));
+      } else {
+        p
+          ..moveTo(s * 4.6, 58)
+          ..quadraticBezierTo(s * 8, 51.5, s * 13.4, 49.6)
+          ..quadraticBezierTo(s * 16, 57, s * 14.4, 66)
+          ..close();
+      }
+    }
+    return p;
+  }
+
+  /// 만화 선을 두른 머리카락 한 덩이.
+  void _lock(Path p, (Color, Color, Color) hair, {double deep = 0}) {
+    final (root, tip, _) = hair;
+    _c.drawPath(
+      p,
+      Paint()
+        ..shader = ui.Gradient.linear(
+          const Offset(0, 58),
+          const Offset(0, 106),
+          [_deep(root, deep), _deep(tip, deep)],
+          const [.15, .9],
+        ),
+    );
+    _c.drawPath(p, _line(_deep(root, .5), .6));
+  }
+
+  void _gloss(Path bangs, (Color, Color, Color) hair) {
+    final (root, _, shine) = hair;
+    _c.save();
+    _c.clipPath(bangs);
+    // 정수리에서 내려오는 결
+    for (var i = -5; i <= 5; i++) {
+      if (i == 0) continue;
+      _c.drawPath(
+        Path()
+          ..moveTo(i * .9, 55)
+          ..quadraticBezierTo(i * 2.5, 61, i * 2.45, 74),
+        _line(_deep(root, .38).withValues(alpha: .4), .55),
+      );
+    }
+    // 천사링: 들쭉날쭉한 윤기 띠
+    for (var i = -6; i <= 6; i++) {
+      final x = i * 1.85, y = 62.6 + x * x * .036;
+      if (i == -3 || i == 2) continue;
+      final tall = const [2.6, 3.8, 1.8, 3.1][(i + 6) % 4];
+      _c.drawPath(
+        Path()
+          ..moveTo(x - 1, y)
+          ..lineTo(x + 1, y)
+          ..lineTo(x + .2, y + tall)
+          ..close(),
+        _fill(shine.withValues(alpha: .55)),
+      );
+    }
+    _c.restore();
+  }
+
+  void _anEye(
+    int s,
+    (Color, Color) iris, {
+    required bool closed,
+    bool sad = false,
+    double lid = 0,
+    double tilt = 0,
+  }) {
+    const lash = Color(0xFF3B2233);
+    final look = ((hand.at.dx - 160) / 160).clamp(-1.0, 1.0) * .45;
+    _c.save();
+    _c.translate(s * 5.7, 79.3);
+    _c.scale(s.toDouble(), 1);
+    _c.rotate(tilt);
+    if (closed) {
+      final up = sad ? -1.0 : 1.0;
+      _c.drawPath(
+        Path()
+          ..moveTo(-3.3, .9 * up)
+          ..quadraticBezierTo(0, -3.6 * up, 3.6, .9 * up)
+          ..quadraticBezierTo(0, -2 * up, -3.3, .9 * up)
+          ..close(),
+        _fill(lash),
+      );
+      _c.drawPath(
+        Path()
+          ..moveTo(-3.3, .9 * up)
+          ..quadraticBezierTo(0, -3.1 * up, 3.6, .9 * up),
+        _line(lash, .8),
+      );
+      _c.restore();
+      return;
+    }
+    final eye = Path()
+      ..moveTo(-3.2, -.4)
+      ..quadraticBezierTo(-1.6, -4.3, .8, -4)
+      ..quadraticBezierTo(3.4, -3.4, 3.5, .1)
+      ..quadraticBezierTo(2.6, 3.7, 0, 3.8)
+      ..quadraticBezierTo(-2.5, 3.5, -3.2, -.4)
+      ..close();
+    _c.drawPath(eye, _fill(const Color(0xFFFFFDFF)));
+    _c.save();
+    _c.clipPath(eye);
+    final at = Offset(.2 + look * s, .1);
+    final ball = Rect.fromCenter(center: at, width: 5.5, height: 7.4);
+    _c.drawOval(ball, _shade(ball, [_deep(iris.$1, .35), iris.$1, iris.$2]));
+    _c.drawOval(ball, _line(_deep(iris.$1, .5), .5));
+    _oval(at.dx, at.dy - .3, 1.05, 1.6, _fill(_deep(iris.$1, .7)));
+    _oval(at.dx, at.dy + 2.5, 1.7, .8, _fill(iris.$2.withValues(alpha: .9)));
+    // 윗눈꺼풀이 드리운 그늘
+    _c.drawRect(
+      Rect.fromLTRB(-5, -5, 5, -2.2 + lid),
+      _fill(const Color(0x553B2A55)),
+    );
+    _c.restore();
+    _c.drawCircle(
+      at + Offset(-.95 * s, -1.5 + lid * .5),
+      1.15,
+      _fill(const Color(0xFFFFFFFF)),
+    );
+    _c.drawCircle(
+      at + Offset(1.1 * s, 1.5),
+      .55,
+      _fill(const Color(0xEEFFFFFF)),
+    );
+    // 두툼하고 끝이 올라간 속눈썹
+    _c.translate(0, lid);
     _c.drawPath(
       Path()
-        ..moveTo(-8.5, 66.5)
-        ..quadraticBezierTo(0, 59.5, 9.5, 65.5),
-      _line(const Color(0x20FFF2DC), 2.6),
+        ..moveTo(-3.7, .2)
+        ..quadraticBezierTo(-1.9, -4.5, .9, -4.1)
+        ..quadraticBezierTo(3.1, -3.7, 3.9, -.5)
+        ..lineTo(5.1, -1.9)
+        ..lineTo(4.2, -2.3)
+        ..lineTo(4.9, -3.3)
+        ..quadraticBezierTo(3.2, -5.4, .7, -5.2)
+        ..quadraticBezierTo(-2.6, -5.3, -3.7, .2)
+        ..close(),
+      _fill(lash),
     );
     _c.drawPath(
       Path()
-        ..moveTo(1, 62)
-        ..quadraticBezierTo(5.5, 62.2, 9, 65),
-      _line(const Color(0x4DFFF2DC), 1),
+        ..moveTo(-1.8, -6.1)
+        ..quadraticBezierTo(.9, -7, 3.3, -5.7),
+      _line(const Color(0x88C97F6C), .5),
+    );
+    _c.translate(0, -lid);
+    _c.drawPath(
+      Path()
+        ..moveTo(.8, 4)
+        ..quadraticBezierTo(2.6, 3.6, 3.4, 1.5),
+      _line(const Color(0xBB6B3B4C), .6),
     );
     _c.restore();
   }
 
-  void _hairBack(int style, Color hair) {
-    final p = Path();
-    switch (style) {
-      case 2: // 긴 생머리
-        p
-          ..moveTo(-13.6, 72)
-          ..cubicTo(-16.5, 84, -15, 95, -16.5, 103)
-          ..quadraticBezierTo(0, 108, 16.5, 103)
-          ..cubicTo(15, 95, 16.5, 84, 13.6, 72)
-          ..cubicTo(13, 56, -13, 56, -13.6, 72)
+  void _mouth(Customer c, {required bool eating, required bool angry}) {
+    const line = Color(0xFF9A4A4C), inside = Color(0xFFB5444F);
+    if (eating) {
+      final open = 1 + math.sin(c.ate * 7).abs();
+      _oval(0, 85.6, 1.7, open, _fill(inside));
+      _oval(
+        0,
+        85.6 + open * .45,
+        1.1,
+        open * .45,
+        _fill(const Color(0xFFFF9C9A)),
+      );
+      return;
+    }
+    if (angry) {
+      _c.drawPath(
+        Path()
+          ..moveTo(-2.1, 86.2)
+          ..quadraticBezierTo(-1, 84.4, 0, 85.5)
+          ..quadraticBezierTo(1, 84.4, 2.1, 86.2),
+        _line(line, .8),
+      );
+      return;
+    }
+    switch (c.look % 3) {
+      case 0:
+        _c.drawPath(
+          Path()
+            ..moveTo(-2, 85)
+            ..quadraticBezierTo(0, 86.9, 2, 85),
+          _line(line, .8),
+        );
+      case 1: // 활짝 벌린 입
+        final p = Path()
+          ..moveTo(-2.5, 84.6)
+          ..quadraticBezierTo(0, 85.3, 2.5, 84.6)
+          ..quadraticBezierTo(1.8, 87.9, 0, 87.9)
+          ..quadraticBezierTo(-1.8, 87.9, -2.5, 84.6)
           ..close();
-      case 4: // 묶은 머리
-        p
-          ..addOval(const Rect.fromLTWH(2, 51, 13, 12))
-          ..addOval(
-            Rect.fromCenter(center: const Offset(0, 72), width: 27, height: 26),
-          );
-      default:
-        p.addOval(
-          Rect.fromCenter(
-            center: const Offset(0, 72),
-            width: 26.6,
-            height: style == 6 ? 25 : 27,
-          ),
+        _c.drawPath(p, _fill(inside));
+        _c.save();
+        _c.clipPath(p);
+        _oval(0, 87.9, 1.6, 1.1, _fill(const Color(0xFFFF9C9A)));
+        _c.restore();
+        _c.drawPath(p, _line(line, .5));
+      default: // 고양이 입과 덧니
+        _c.drawPath(
+          Path()
+            ..moveTo(-2.4, 84.8)
+            ..quadraticBezierTo(-1.2, 86.7, 0, 85.1)
+            ..quadraticBezierTo(1.2, 86.7, 2.4, 84.8),
+          _line(line, .8),
+        );
+        _c.drawPath(
+          Path()
+            ..moveTo(.9, 85.7)
+            ..lineTo(1.4, 87)
+            ..lineTo(1.9, 85.5)
+            ..close(),
+          _fill(const Color(0xFFFFFFFF)),
         );
     }
-    _solid(p, _deep(hair, .22), dark: .4);
-    if (style == 2) {
+  }
+
+  void _ribbon(double x, double y, double size, Color color) {
+    for (final s in [-1, 1]) {
+      final p = Path()
+        ..moveTo(x, y)
+        ..quadraticBezierTo(
+          x + s * 2.5 * size,
+          y - 3 * size,
+          x + s * 4.8 * size,
+          y - 2.3 * size,
+        )
+        ..quadraticBezierTo(
+          x + s * 4 * size,
+          y,
+          x + s * 4.8 * size,
+          y + 2.4 * size,
+        )
+        ..quadraticBezierTo(x + s * 2.4 * size, y + 2.4 * size, x, y)
+        ..close();
+      _c.drawPath(p, _fill(color));
+      _c.drawPath(p, _line(_deep(color, .45), .5));
+    }
+    _c.drawCircle(Offset(x, y), 1.1 * size, _fill(_up(color, .25)));
+    _c.drawCircle(Offset(x, y), 1.1 * size, _line(_deep(color, .45), .5));
+  }
+
+  void _customer(Customer c, double x, {bool running = false}) {
+    final rude = c.kind == Kind.rude, student = c.kind == Kind.student;
+    final grandpa = c.kind == Kind.grandpa, drunk = c.kind == Kind.drunk;
+    final n = c.look;
+    final skin = _skins[(n * 2 + 1) % 3];
+    final hair = rude
+        ? const (Color(0xFFC2412E), Color(0xFFF08A3C), Color(0xFFFFD29A))
+        : grandpa
+        ? const (Color(0xFFDCDDE6), Color(0xFFB4B8CC), Color(0xFFFFFFFF))
+        : _hairs[(n * 3 + (student ? 1 : 0)) % _hairs.length];
+    final iris = rude ? _irises[2] : _irises[(n * 2) % _irises.length];
+    final cut = rude
+        ? 3
+        : grandpa
+        ? 2
+        : n % 4;
+    // 짧은 앞머리는 짧은 뒷머리와 짝을 짓는다.
+    final back = cut == 3 || grandpa ? 3 : (n ~/ 2 + (student ? 1 : 0)) % 3;
+    final beast = !rude && !grandpa && (n % 5 == 1 || n % 5 == 2);
+
+    final eating = c.receipt != null && !running;
+    final happy = eating && c.receipt!.faults.isEmpty;
+    final angry = !eating && !running && (rude || c.patienceLeft < .3);
+    final sway = eating
+        ? math.sin(c.ate * 7) * .8
+        : math.sin(fx.t * (drunk ? 2.6 : 1.6) + n) * (drunk ? 2.2 : .4);
+    final half = rude ? 22.0 : const [18.5, 20.0, 19.0][n % 3];
+
+    // 아래에서 쑥 올라와 앉고, 다 먹으면 내려간다.
+    final rise = running ? 1.0 : StallPainter._presence(c);
+    _c.save();
+    _c.translate(0, (1 - rise) * 56);
+    if (running) _c.translate(0, -math.sin(fx.t * 17).abs() * 7);
+    _c.save();
+    _c.translate(x, 0);
+
+    final bangs = _bangs(cut), rear = _backHair(back), face = _facePath();
+    final ears = beast ? _beastEars(n % 5 == 2) : null;
+    final locks = [
+      if (cut != 3 && !grandpa)
+        for (final s in [-1, 1]) _sideLock(s, back == 3 ? 4 : 11),
+    ];
+
+    // 스티커처럼 흰 테두리를 먼저 두른다.
+    final white = _line(const Color(0xFFFFFFFF), 3.4);
+    _c.drawPath(StallPainter._shoulders(0, 93, half, 124), white);
+    _c.save();
+    _c.translate(0, sway);
+    _headSpace(0);
+    for (final p in [rear, bangs, face, ?ears, ...locks]) {
+      _c.drawPath(p, white);
+    }
+    _lock(rear, hair, deep: .22);
+    _c.restore();
+
+    _c.save();
+    _c.translate(0, 2 + math.sin(fx.t * 2 + n) * .4);
+    _body(c, half, skin);
+    _c.restore();
+
+    _c.save();
+    _c.translate(0, sway);
+    _headSpace(0);
+    if (cut == 3 || grandpa) {
       for (final s in [-1, 1]) {
-        for (var i = 0; i < 3; i++) {
+        _oval(s * 12, 78.5, 2, 3, _fill(skin));
+        _oval(s * 12, 78.5, 2, 3, _line(const Color(0xFFB9776A), .5));
+      }
+    }
+    _c.drawPath(face, _fill(skin));
+    _c.save();
+    _c.clipPath(face);
+    // 앞머리가 드리운 그늘과 왼쪽 볼의 그늘: 경계가 또렷한 만화 명암
+    const shadow = Color(0x66E58F86);
+    _c.drawPath(bangs.shift(const Offset(-.5, 2)), _fill(shadow));
+    _c.drawPath(
+      Path()
+        ..moveTo(-12, 72)
+        ..quadraticBezierTo(-8.8, 83, -1, 90.5)
+        ..lineTo(-12, 91)
+        ..close(),
+      _fill(const Color(0x33E58F86)),
+    );
+    for (final s in [-1, 1]) {
+      _glow(
+        Offset(s * 7.8, 84),
+        drunk ? 5.4 : 4,
+        drunk ? const Color(0xE6FF5A5A) : const Color(0x99FF8A8A),
+      );
+      for (final d in [-1.0, .6]) {
+        _c.drawLine(
+          Offset(s * 7.8 + d + .5, 83.2),
+          Offset(s * 7.8 + d - .3, 84.9),
+          _line(const Color(0x99E8635F), .5),
+        );
+      }
+    }
+    _c.restore();
+    _c.drawPath(face, _line(const Color(0xFFB9776A), .6));
+    _c.drawLine(
+      const Offset(.2, 82.6),
+      const Offset(-.3, 83.3),
+      _line(const Color(0xFFD08A78), .7),
+    );
+    _mouth(c, eating: eating, angry: angry);
+
+    final blink = (fx.t + n * 1.37) % 3.8 < .12;
+    final wink = !angry && !eating && n % 6 == 4;
+    for (final s in [-1, 1]) {
+      _anEye(
+        s,
+        iris,
+        closed: eating || blink || grandpa && !angry || wink && s == 1,
+        sad: eating && !happy || blink && !wink,
+        lid: drunk
+            ? 2.2
+            : angry
+            ? .9
+            : 0,
+        tilt: angry ? .16 : 0,
+      );
+    }
+
+    for (final p in locks) {
+      _lock(p, hair);
+    }
+    if (ears != null) {
+      _lock(ears, hair);
+      for (final s in [-1, 1]) {
+        if (n % 5 == 2) {
+          _c.drawCircle(
+            Offset(s * 11.2, 58.8),
+            2.7,
+            _fill(const Color(0xFFFFC2C4)),
+          );
+        } else {
           _c.drawPath(
             Path()
-              ..moveTo(s * (12.4 + i * .8), 78)
-              ..quadraticBezierTo(
-                s * (14.6 + i * .4),
-                90,
-                s * (11.5 + i * 1.7),
-                103,
-              ),
-            _line(
-              (i == 1 ? _up(hair, .35) : _deep(hair, .6)).withValues(alpha: .5),
-              .8,
-            ),
+              ..moveTo(s * 8, 57.6)
+              ..quadraticBezierTo(s * 10, 53.8, s * 12.6, 52.4)
+              ..quadraticBezierTo(s * 13.8, 57, s * 13, 61.5)
+              ..close(),
+            _fill(const Color(0xFFFFC2C4)),
           );
         }
       }
     }
-    if (style == 4) {
-      _c.drawArc(
-        const Rect.fromLTWH(4, 53, 9, 8),
-        3.4,
-        2.4,
-        false,
-        _line(_up(hair, .5), 1),
-      );
-      _round(
-        const Rect.fromLTWH(3.5, 60, 7, 2.4),
-        1.2,
-        _fill(const Color(0xFFE4574A)),
-      );
-    }
-  }
-
-  void _hairFront(int style, Color hair, bool flip) {
-    _c.save();
-    if (flip) _c.scale(-1, 1);
-    final side = Path()
-      ..moveTo(-12.9, 78)
-      ..cubicTo(-16, 54.5, 16, 54.5, 12.9, 78)
-      ..cubicTo(12.2, 72.5, 10.4, 69.5, 7, 67.4)
-      ..cubicTo(4, 71, -2, 72.4, -7.4, 70)
-      ..quadraticBezierTo(-10.6, 71.5, -12.9, 78)
-      ..close();
-    switch (style) {
-      case 1: // 뾰족머리
-        final p = Path()..moveTo(-13.2, 77);
-        const tips = [
-          (-16.5, 66.0),
-          (-11.5, 64.0),
-          (-13.5, 56.5),
-          (-6.6, 59.5),
-          (-5.0, 51.5),
-          (-.2, 57.5), //
-          (4.0, 50.5),
-          (6.4, 58.0),
-          (12.5, 54.0),
-          (11.5, 63.0),
-          (16.8, 64.0),
-          (13.2, 77.0),
-        ];
-        for (final (x, y) in tips) {
-          p.lineTo(x, y);
-        }
-        for (final (x, y) in [
-          (10.2, 69.5),
-          (8.0, 73.5),
-          (5.0, 68.5),
-          (1.6, 73.0),
-          (-2.0, 68.3),
-          (-5.6, 73.0),
-          (-8.4, 69.0),
-          (-10.8, 73.0), //
-        ]) {
-          p.lineTo(x, y);
-        }
-        _strands(p..close(), hair);
-      case 2: // 가지런한 앞머리
-        final p = Path()
-          ..moveTo(-13.2, 82)
-          ..cubicTo(-16.4, 54, 16.4, 54, 13.2, 82)
-          ..quadraticBezierTo(11.4, 76, 10.6, 71.6);
-        for (var i = 4; i >= -4; i--) {
-          p.quadraticBezierTo(i * 2.35 + 1.2, 73.6, i * 2.35 - 1.1, 71);
-        }
-        p
-          ..quadraticBezierTo(-11.4, 76, -13.2, 82)
-          ..close();
-        _strands(p, hair);
-      case 3: // 곱슬
-        final p = Path();
-        const curls = [
-          (-12.5, 71.0, 4.0),
-          (-11.5, 64.5, 4.6),
-          (-7.0, 60.0, 5.0),
-          (-.8, 58.2, 5.4),
-          (5.6, 59.4, 5.2), //
-          (10.8, 63.6, 4.8),
-          (12.8, 70.4, 4.0),
-          (-5.4, 66.4, 4.4),
-          (1.0, 65.6, 4.6),
-          (7.2, 66.6, 4.2),
-        ];
-        for (final (x, y, r) in curls) {
-          p.addOval(Rect.fromCircle(center: Offset(x, y), radius: r));
-        }
-        _strands(p, hair, curly: true);
-        for (final (x, y, r) in curls) {
-          _c.drawArc(
-            Rect.fromCircle(center: Offset(x, y), radius: r * .62),
-            2.6,
-            3.4,
-            false,
-            _line(_up(hair, .42).withValues(alpha: .6), .9),
-          );
-          _c.drawArc(
-            Rect.fromCircle(center: Offset(x, y), radius: r * .9),
-            .3,
-            1.9,
-            false,
-            _line(_deep(hair, .6).withValues(alpha: .6), .9),
-          );
-        }
-      case 6: // 희끗한 옆머리
-        for (final s in [-1, 1]) {
-          _strands(
-            Path()
-              ..moveTo(s * 13.2, 80)
-              ..quadraticBezierTo(s * 15, 70, s * 11, 65)
-              ..quadraticBezierTo(s * 9.6, 70, s * 10.6, 74)
-              ..close(),
-            hair,
-          );
-        }
-      default:
-        _strands(side, hair);
-        // 가르마에서 삐져나온 한 가닥
-        _c.drawPath(
-          Path()
-            ..moveTo(5, 58.5)
-            ..quadraticBezierTo(9, 54, 12, 56.5),
-          _line(hair, 1.1),
-        );
-    }
-    _c.restore();
-  }
-
-  void _cap(int n) {
-    const colors = [Color(0xFF3F6FA8), Color(0xFFC24B3C), Color(0xFF4E7A52)];
-    final color = colors[n % 3];
-    final dome = Path()
-      ..moveTo(-13.6, 69.5)
-      ..cubicTo(-14, 52, 14, 52, 13.6, 69.5)
-      ..quadraticBezierTo(0, 64.6, -13.6, 69.5)
-      ..close();
-    _solid(dome, color);
+    _lock(bangs, hair);
+    _gloss(bangs, hair);
+    // 눈썹은 앞머리 위로 비쳐 보이게
     for (final s in [-1, 1]) {
       _c.drawPath(
         Path()
-          ..moveTo(0, 56.3)
-          ..quadraticBezierTo(s * 7, 59, s * 7.6, 67),
-        _line(_deep(color, .5).withValues(alpha: .5), .7),
+          ..moveTo(s * 3.2, angry ? 73.6 : 72)
+          ..quadraticBezierTo(
+            s * 6,
+            angry ? 71 : 70.6,
+            s * 8.6,
+            angry ? 70 : 72,
+          ),
+        _line(_deep(hair.$1, .45).withValues(alpha: .85), .9),
       );
     }
-    _c.drawCircle(const Offset(0, 56.4), 1.2, _fill(_up(color, .3)));
-    final brim = Path()
-      ..moveTo(-13.2, 68.4)
-      ..quadraticBezierTo(0, 63, 13.2, 68.4)
-      ..quadraticBezierTo(12, 73.6, 0, 71.4)
-      ..quadraticBezierTo(-12, 73.6, -13.2, 68.4)
-      ..close();
-    _solid(brim, _deep(color, .18));
-    _star(const Offset(0, 62), 2.8, const Color(0xFFFFE3B0));
-  }
+    _trinkets(c, hair, cut: cut, back: back, beast: beast);
+    if (angry && !rude) _vein();
+    _c.restore();
+    _c.restore();
 
-  void _flatCap() {
-    const color = Color(0xFF7B5E45);
-    final top = Path()
-      ..moveTo(-14.6, 68)
-      ..cubicTo(-16, 56, 6, 51, 14.5, 62)
-      ..quadraticBezierTo(16, 66, 14.2, 69)
-      ..quadraticBezierTo(0, 63.5, -14.6, 68)
-      ..close();
-    _solid(top, color);
-    _c.save();
-    _c.clipPath(top);
-    for (var i = -5; i <= 5; i++) {
-      _c.drawLine(
-        Offset(i * 3.4 - 4, 52),
-        Offset(i * 3.4 + 2, 72),
-        _line(const Color(0x33FFE6C0), .7),
-      );
-      _c.drawLine(
-        Offset(-18, 60 + i * 2.6),
-        Offset(18, 58 + i * 2.6),
-        _line(const Color(0x33201008), .7),
-      );
+    if (c.group != null) {
+      _c.save();
+      _headSpace(x);
+      _headband(x, sway);
+      _c.restore();
+    }
+    if (eating) {
+      _c.save();
+      _c.translate(0, 2);
+      _eating(c, x, skin);
+      _c.restore();
     }
     _c.restore();
-    _solid(
-      Path()
-        ..moveTo(-14.2, 68)
-        ..quadraticBezierTo(0, 62.8, 13.8, 68.6)
-        ..quadraticBezierTo(8, 72.6, -4, 71.2)
-        ..quadraticBezierTo(-12, 72, -14.2, 68)
-        ..close(),
-      _deep(color, .2),
-    );
+  }
+
+  /// 손님마다 다른 장신구.
+  void _trinkets(
+    Customer c,
+    (Color, Color, Color) hair, {
+    required int cut,
+    required int back,
+    required bool beast,
+  }) {
+    final n = c.look;
+    switch (c.kind) {
+      case Kind.rude:
+        // 작은 뿔과 이마에 올린 선글라스
+        for (final s in [-1, 1]) {
+          final horn = Path()
+            ..moveTo(s * 6, 57.5)
+            ..quadraticBezierTo(s * 8, 52.5, s * 12.6, 50.4)
+            ..quadraticBezierTo(s * 12.8, 55.5, s * 10.6, 60)
+            ..close();
+          _c.drawPath(
+            horn,
+            _shade(horn.getBounds(), const [
+              Color(0xFFFFE3B0),
+              Color(0xFF7A2A30),
+            ]),
+          );
+          _c.drawPath(horn, _line(const Color(0xFF4A1820), .6));
+          final lens = Rect.fromCenter(
+            center: Offset(s * 5, 66.4),
+            width: 8.4,
+            height: 5.4,
+          );
+          _round(
+            lens,
+            2.4,
+            _shade(lens, const [Color(0xFF2A2036), Color(0xFF7A4A86)]),
+          );
+          _round(lens, 2.4, _line(_gold, .7));
+          _c.drawLine(
+            Offset(s * 5 - 2, 65.6),
+            Offset(s * 5 - .4, 64.8),
+            _line(const Color(0xCCFFFFFF), .8),
+          );
+        }
+        _c.drawLine(
+          const Offset(-.9, 66),
+          const Offset(.9, 66),
+          _line(_gold, .8),
+        );
+        return;
+      case Kind.grandpa:
+        // 동그란 안경, 콧수염, 짧은 턱수염
+        const white = Color(0xFFF6F5FA), edge = Color(0xFF9A9CB4);
+        for (final s in [-1, 1]) {
+          _c.drawCircle(
+            Offset(s * 5.7, 79.4),
+            4.6,
+            _line(const Color(0xFFB98A3E), .8),
+          );
+          final tache = Path()
+            ..moveTo(0, 83.8)
+            ..quadraticBezierTo(s * 3, 82.8, s * 6.4, 85.6)
+            ..quadraticBezierTo(s * 3, 86.4, 0, 84.9)
+            ..close();
+          _c.drawPath(tache, _fill(white));
+          _c.drawPath(tache, _line(edge, .5));
+        }
+        _c.drawLine(
+          const Offset(-1.1, 79),
+          const Offset(1.1, 79),
+          _line(const Color(0xFFB98A3E), .8),
+        );
+        final beard = Path()
+          ..moveTo(-4.4, 87.6)
+          ..quadraticBezierTo(-2.6, 94, 0, 96)
+          ..quadraticBezierTo(2.6, 94, 4.4, 87.6)
+          ..quadraticBezierTo(0, 89.6, -4.4, 87.6)
+          ..close();
+        _c.drawPath(beard, _fill(white));
+        _c.drawPath(beard, _line(edge, .5));
+        return;
+      case Kind.drunk:
+        // 머리에 묶은 넥타이와 비눗방울
+        _c.drawPath(
+          Path()
+            ..moveTo(-14, 69.5)
+            ..quadraticBezierTo(0, 62.5, 14, 69.5),
+          _line(const Color(0xFF8E2A22), 3.6),
+        );
+        _c.drawPath(
+          Path()
+            ..moveTo(-14, 69.5)
+            ..quadraticBezierTo(0, 62.5, 14, 69.5),
+          _line(_red, 2.6),
+        );
+        final tail = Path()
+          ..moveTo(13, 68.5)
+          ..lineTo(18.5, 74)
+          ..lineTo(17, 84)
+          ..lineTo(13.4, 80.5)
+          ..close();
+        _c.drawPath(tail, _fill(_red));
+        _c.drawPath(tail, _line(const Color(0xFF8E2A22), .6));
+        for (var i = 0; i < 3; i++) {
+          final k = (fx.t * .5 + i / 3) % 1;
+          _c.drawCircle(
+            Offset(17 + math.sin(fx.t * 3 + i) * 2, 74 - k * 15),
+            1 + k * 1.5,
+            _line(Color.fromRGBO(255, 190, 210, 1 - k), .8),
+          );
+        }
+        return;
+      case Kind.office || Kind.student:
+        break;
+    }
+    const ribbons = [Color(0xFFE4574A), Color(0xFF4A86C8), Color(0xFFF0B03C)];
+    final color = ribbons[n % 3];
+    if (back == 2) {
+      for (final s in [-1, 1]) {
+        _ribbon(s * 13.6, 64.5, .95, color);
+      }
+    } else if (!beast && n % 4 == 1) {
+      // 베레모
+      final beret = Path()
+        ..moveTo(-14.6, 63)
+        ..cubicTo(-17.5, 52, 6, 48, 14.6, 57.5)
+        ..quadraticBezierTo(16, 61, 12.8, 62.4)
+        ..quadraticBezierTo(0, 57.5, -14.6, 63)
+        ..close();
+      _c.drawPath(
+        beret,
+        _shade(beret.getBounds(), [_up(color, .2), _deep(color, .2)]),
+      );
+      _c.drawPath(beret, _line(_deep(color, .5), .6));
+    } else if (n.isEven) {
+      // 머리핀
+      _star(const Offset(-9.6, 70.5), 2.9, _gold);
+      _star(const Offset(-9.6, 70.5), 1.3, const Color(0xFFFFFFFF));
+    }
+    if (cut == 0 && back != 2) {
+      // 바보털
+      final sprout = Path()
+        ..moveTo(-1, 56)
+        ..quadraticBezierTo(-3, 51, 3.4, 50.6)
+        ..quadraticBezierTo(.2, 52.4, 1, 56.4)
+        ..close();
+      _lock(sprout, hair);
+    }
+    if (n % 7 == 3) {
+      for (final s in [-1, 1]) {
+        final lens = Rect.fromCenter(
+          center: Offset(s * 5.7, 79.6),
+          width: 9.4,
+          height: 8,
+        );
+        _round(lens, 3, _fill(const Color(0x22D8F2FF)));
+        _round(lens, 3, _line(const Color(0xFF5A3040), .75));
+      }
+      _c.drawLine(
+        const Offset(-1, 79),
+        const Offset(1, 79),
+        _line(const Color(0xFF5A3040), .75),
+      );
+    }
   }
 
   // ---- 먹는 모습

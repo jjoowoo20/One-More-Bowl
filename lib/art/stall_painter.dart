@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import '../game/balance.dart';
 import '../game/campaign.dart';
 import '../game/ramen_day.dart';
+import '../game/sound.dart';
 import 'fx.dart';
 import 'layout.dart';
 
@@ -22,6 +23,9 @@ class Hand {
 
   /// 마우스로 가리키는 중인지. 손가락이면 가리킨 표시를 하지 않는다.
   bool mouse = false;
+
+  /// 손가락에 가리지 않게 든 것을 조금 위에 그린다.
+  Offset get shown => mouse ? at : at - const Offset(0, 15);
 }
 
 const _ink = Color(0xFF1A1320);
@@ -51,6 +55,42 @@ Paint _shade(Rect r, List<Color> colors, {bool across = false}) =>
         end: across ? Alignment.centerRight : Alignment.bottomCenter,
         colors: colors,
       ).createShader(r);
+
+/// 앱과 브라우저 탭에 쓰는 라멘 그릇 로고. tool/make_icons.dart가 쓴다.
+/// [back]이 없으면 배경 없이 그릇만, [full]이면 모서리까지 채운다.
+void paintLogo(
+  Canvas canvas,
+  double size, {
+  bool back = true,
+  bool full = false,
+}) {
+  final painter = StallPainter(
+    Campaign(),
+    Hand(),
+    Fx(StallSound()),
+    ValueNotifier(0),
+  ).._c = canvas;
+  final all = Offset.zero & Size.square(size);
+  if (back) {
+    painter._round(
+      all,
+      full ? 0 : size * .22,
+      _shade(all, const [Color(0xFF3A2350), Color(0xFF8E3A3A)]),
+    );
+  }
+  canvas.save();
+  canvas.translate(size / 2, size * (back ? .44 : .4));
+  canvas.scale(
+    size /
+        (!back
+            ? 120
+            : full
+            ? 176
+            : 146),
+  );
+  painter._heroBowl(0, 0);
+  canvas.restore();
+}
 
 class StallPainter extends CustomPainter {
   StallPainter(this.game, this.hand, this.fx, Listenable repaint)
@@ -369,7 +409,7 @@ class StallPainter extends CustomPainter {
   }
 
   void _bubble(Customer c, double x) {
-    const w = 73.0, top = 17.5, h = 33.0;
+    const w = 73.0, top = 15.0, h = 32.0;
     final r = Rect.fromLTWH(x - w / 2, top, w, h);
     final pop = _presence(c);
     if (pop <= .02) return;
@@ -1077,7 +1117,7 @@ class StallPainter extends CustomPainter {
   }
 
   void _inHand() {
-    final x = hand.at.dx, y = hand.at.dy;
+    final x = hand.shown.dx, y = hand.shown.dy;
     switch (hand.held) {
       case Held.nothing:
         break;
