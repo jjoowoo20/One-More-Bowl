@@ -118,6 +118,28 @@ for i, f in enumerate((523, 659, 784, 1047, 1319)):
     add(b, i * .11, tone(f, 1.0, 3.5, harmonics=(1, .4, .2)), .5)
 save('finish', b, .7)
 
+b = silence(.45)                                   # 상 내리치기
+for at in (0, .16):
+    add(b, at, tone(120, .2, 22, 60, (1, .5)), 1)
+    add(b, at, noise(.08, 50, 300, 3000), .7)
+save('bang', b)
+
+b = silence(.75)                                   # 먹튀다! 호루라기
+for i in range(3):
+    add(b, i * .22, tone(2100, .18, 3, 2500, (1, .2)), .8)
+    add(b, i * .22, noise(.18, 6, 2000, 5000), .4)
+save('alarm', b, .45)
+
+b = silence(.35)                                   # 덥석
+add(b, 0, noise(.12, 30, 400, 4000), .9)
+add(b, 0, tone(300, .2, 16, 130, (1, .5)), .9)
+save('catch', b)
+
+b = silence(.9)                                    # 단체 등장
+for at, f in ((0, 523), (.13, 523), (.26, 784)):
+    add(b, at, tone(f, .5, 5, harmonics=(1, .6, .4, .2)), .6)
+save('group', b, .6)
+
 # 육수 붓기: 이어 붙여도 티 나지 않게 앞뒤를 섞는다
 n = int(SR * 1.2)
 raw = noise(1.5, 0, 350, 2200)

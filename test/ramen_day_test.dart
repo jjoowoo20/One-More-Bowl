@@ -18,7 +18,8 @@ Bowl good(Order o) => Bowl()
 
 void main() {
   const order = Order(Firmness.firm, scallion: true);
-  RamenDay open() => RamenDay(random: Random(1));
+  RamenDay open() =>
+      RamenDay(rules: const DayRules(surprises: false), random: Random(1));
 
   test('셋 다 맞으면 팁까지 만 원', () {
     expect(good(order).judge(order).paid, 10000);
@@ -200,5 +201,86 @@ void main() {
     day.seats[0] = Customer(order, 0)..waited = Balance.patience;
     day.tick(.05);
     expect(day.combo, 0);
+  });
+
+  test('진상은 상을 내리쳐 옆 손님의 시간을 깎는다', () {
+    final day = open()..tick(.05);
+    final calm = day.seats[1] = Customer(order, 0);
+    day.seats[0] = Customer(order, 1, Kind.rude);
+    pass(day, 7.2);
+    expect(day.seats[0]!.bangs, 1);
+    expect(calm.waited, closeTo(7.2 + Balance.bangHurry, .1));
+  });
+
+  RamenDay runaway() {
+    final day = open()..tick(.05);
+    day.seats[0] = Customer(order, 0, Kind.rude)..waited = 20;
+    day.bowl = good(order);
+    day.serve(0);
+    expect(day.money, 0);
+    pass(day, Balance.eatTime + .1);
+    expect(day.runner, isNotNull);
+    return day;
+  }
+
+  test('먹튀를 잡으면 밥값과 벌금을 받는다', () {
+    final day = runaway();
+    expect(day.catchRunner(), true);
+    expect((day.money, day.caught, day.escaped), (13000, 1, 0));
+    expect(day.catchRunner(), false);
+  });
+
+  test('먹튀를 놓치면 한 푼도 못 받는다', () {
+    final day = runaway();
+    pass(day, Balance.runTime + .1);
+    expect((day.money, day.caught, day.escaped), (0, 0, 1));
+  });
+
+  test('단체를 모두 받으면 보너스, 한 명이라도 놓치면 없다', () {
+    for (final lose in [false, true]) {
+      final day = open()..tick(.05);
+      final g = Group(3);
+      for (var i = 0; i < 3; i++) {
+        day.seats[i] = Customer(order, i, Kind.office, g)..waited = 20;
+      }
+      if (lose) {
+        day.seats[2]!.waited = Balance.patience;
+        day.tick(.05);
+      }
+      for (var i = 0; i < (lose ? 2 : 3); i++) {
+        day.bowl = good(order);
+        day.serve(i);
+      }
+      expect((g.done, g.failed), (!lose, lose));
+      // 그릇 값에 연속 보너스 500, 1,000원이 더 붙는다.
+      expect(day.money, lose ? 20500 : 31500 + Balance.groupBonus);
+    }
+  });
+
+  test('어느 날이든 진상과 단체가 오고, 하루는 끝난다', () {
+    for (var number = 1; number <= 7; number++) {
+      for (var seed = 0; seed < 8; seed++) {
+        final day = RamenDay(
+          rules: DayRules(number: number),
+          random: Random(seed),
+        );
+        var rude = 0;
+        final met = <Customer>{};
+        for (var i = 0; i < 6000 && day.phase == Phase.open; i++) {
+          day.tick(.05);
+          for (var s = 0; s < day.seats.length; s++) {
+            final c = day.seats[s];
+            if (c == null || !met.add(c)) continue;
+            if (c.kind == Kind.rude) rude++;
+            day.bowl = good(c.order)..portions = c.order.portions;
+            day.serve(s);
+          }
+        }
+        expect(day.phase, Phase.over);
+        expect(rude, number >= 4 ? 2 : 1, reason: '$number일차 $seed');
+        expect(day.group!.done, true);
+        expect(day.escaped, rude);
+      }
+    }
   });
 }

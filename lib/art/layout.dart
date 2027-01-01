@@ -37,6 +37,14 @@ abstract final class Stall {
 
   static double seatX(int i, int count) =>
       count <= 3 ? 62.0 + 98 * i : 42.0 + 78 * i;
+
+  /// 도망가는 진상의 가운데. 먼 쪽 끝으로 달린다.
+  static Offset runner(int seat, int count, double k) {
+    final from = seatX(seat, count);
+    final to = from < width / 2 ? width + 24 : -24.0;
+    return Offset(from + (to - from) * k, 84);
+  }
+
   static Rect seat(int i, int count) {
     final w = count <= 3 ? 88.0 : 78.0;
     return Rect.fromLTWH(seatX(i, count) - w / 2, 14, w, 98);

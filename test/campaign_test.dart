@@ -41,7 +41,8 @@ void main() {
       ..nextDay();
     expect(g.day.seats.length, 4);
     finishDay(g, 0);
-    expect(g.day.lost, 18);
+    // 10초마다 18명, 거기에 진상 한 명과 단체 세 명.
+    expect(g.day.lost, 22);
   });
 
   test('빚을 다 갚으면 바로 끝난다', () {

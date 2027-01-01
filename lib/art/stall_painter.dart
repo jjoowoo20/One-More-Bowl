@@ -166,6 +166,7 @@ class StallPainter extends CustomPainter {
       final c = day.seats[i];
       if (c != null) _customer(c, Stall.seatX(i, day.seats.length));
     }
+    _runner();
     canvas.drawPicture(_stillCounter!);
     if (day.seats.length <= 3 && game.stage != Stage.title) _luckyCat(17);
     _counter();
@@ -175,6 +176,7 @@ class StallPainter extends CustomPainter {
       final c = day.seats[i];
       if (c != null) _bubble(c, Stall.seatX(i, day.seats.length));
     }
+    _runnerMark();
     _hud();
     _inHand();
     _sparks();
@@ -339,26 +341,32 @@ class StallPainter extends CustomPainter {
 
   // ---- 손님
 
-  void _customer(Customer c, double x) {
+  void _customer(Customer c, double x, {bool running = false}) {
     const suits = [Color(0xFF42628C), Color(0xFF6B5680), Color(0xFF4E7164)];
     const hairs = [Color(0xFF2A1E26), Color(0xFF5B3826), Color(0xFF242A3D)];
     const skin = Color(0xFFF6CFA8), skinDark = Color(0xFFE2A982);
     final student = c.kind == Kind.student;
-    final suit = student ? const Color(0xFFEBA04A) : suits[c.look % 3];
+    final rude = c.kind == Kind.rude;
+    final suit = rude
+        ? const Color(0xFF8E2F6B)
+        : student
+        ? const Color(0xFFEBA04A)
+        : suits[c.look % 3];
     final dark = Color.lerp(suit, _ink, .45)!;
     final hair = hairs[(c.look ~/ 2) % 3];
-    final eating = c.receipt != null;
+    final eating = c.receipt != null && !running;
     final happy = eating && c.receipt!.faults.isEmpty;
-    final angry = !eating && c.patienceLeft < .3;
+    final angry = !eating && !running && (rude || c.patienceLeft < .3);
     final sway = eating
         ? math.sin(c.ate * 7) * .9
         : math.sin(fx.t * 1.6 + c.look) * .35;
 
     // 아래에서 쑥 올라와 앉고, 다 먹으면 내려간다.
-    final rise = _presence(c);
+    final rise = running ? 1.0 : _presence(c);
     _c.save();
     _c.translate(0, (1 - rise) * 52);
-    final style = (c.look * 5 + (student ? 1 : 0)) % 4;
+    if (running) _c.translate(0, -math.sin(fx.t * 17).abs() * 7);
+    final style = rude ? 3 : (c.look * 5 + (student ? 1 : 0)) % 4;
     if (style == 2) {
       _round(Rect.fromLTWH(x - 14, 68, 28, 28), 9, _fill(hair));
     }
@@ -539,6 +547,8 @@ class StallPainter extends CustomPainter {
     }
     _c.restore();
 
+    if (rude) _rudeLook(x, sway);
+    if (c.group != null) _headband(x, sway);
     if (eating) {
       _c.drawPath(
         Path()
@@ -569,7 +579,8 @@ class StallPainter extends CustomPainter {
 
   static double _presence(Customer c) {
     final come = (c.waited + c.ate) / .4;
-    final go = (Balance.eatTime - c.ate) / .35;
+    // 진상은 내려앉지 않고 그대로 튄다.
+    final go = c.kind == Kind.rude ? 1.0 : (Balance.eatTime - c.ate) / .35;
     final k = math.min(come, go).clamp(0.0, 1.0);
     return 1 - math.pow(1 - k, 3).toDouble();
   }
@@ -597,6 +608,21 @@ class StallPainter extends CustomPainter {
     _round(r.deflate(1.4), 5.8, _line(const Color(0x55C98D4E), .6));
 
     final receipt = c.receipt;
+    if (c.kind == Kind.rude) _badge('진상', r, const Color(0xFF8E2F6B));
+    if (c.group != null) _badge('단체', r, const Color(0xFF2F6FB0));
+    if (receipt != null && c.kind == Kind.rude) {
+      final soon = c.ate > Balance.eatTime * .6;
+      _text(
+        soon ? '(두리번두리번)' : '계산은 이따가~',
+        x,
+        top + 10,
+        size: 9,
+        color: soon ? _red : _ink,
+        align: .5,
+      );
+      _c.restore();
+      return;
+    }
     if (receipt != null) {
       _text(
         '+${won(receipt.paid)}',
@@ -1432,7 +1458,8 @@ class StallPainter extends CustomPainter {
     if (day.phase == Phase.over) {
       int n(Fault f) => day.faults[f] ?? 0;
       _text(
-        '번 돈 ${won(day.money)} · 대접 ${day.served}명 · 놓침 ${day.lost}명',
+        '번 돈 ${won(day.money)} · 대접 ${day.served}명 · 놓침 ${day.lost}명'
+        '${day.escaped > 0 ? ' · 먹튀 ${day.escaped}명' : ''}',
         160,
         38,
         size: 9,

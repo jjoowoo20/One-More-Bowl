@@ -355,6 +355,123 @@ extension _Decor on StallPainter {
     }
   }
 
+  // ---- 돌발 손님
+
+  /// 선글라스, 금목걸이, 콧수염.
+  void _rudeLook(double x, double sway) {
+    _c.drawArc(
+      Rect.fromCenter(center: Offset(x, 91), width: 17, height: 17),
+      .25,
+      math.pi - .5,
+      false,
+      _line(_gold, 1.7),
+    );
+    _c.drawCircle(Offset(x, 100), 2.2, _fill(_gold));
+    _c.save();
+    _c.translate(0, sway);
+    for (final s in [-1, 1]) {
+      _round(
+        Rect.fromCenter(
+          center: Offset(x + s * 4.9, 76.8),
+          width: 8.6,
+          height: 6.2,
+        ),
+        2.4,
+        _fill(const Color(0xFF1B1520)),
+      );
+      _c.drawLine(
+        Offset(x + s * 4.9 - 2.2, 75.6),
+        Offset(x + s * 4.9 - .4, 75.2),
+        _line(const Color(0x99FFFFFF), .9),
+      );
+    }
+    _c.drawLine(
+      Offset(x - 2, 76),
+      Offset(x + 2, 76),
+      _line(const Color(0xFF1B1520), 1.2),
+    );
+    _c.drawPath(
+      Path()
+        ..moveTo(x - 4.4, 82.2)
+        ..quadraticBezierTo(x, 79.6, x + 4.4, 82.2),
+      _line(const Color(0xFF2A1E26), 1.5),
+    );
+    _c.restore();
+  }
+
+  /// 단체 손님이 맞춰 두른 머리띠.
+  void _headband(double x, double sway) {
+    _c.save();
+    _c.translate(0, sway);
+    final band = Path()
+      ..moveTo(x - 12.4, 70.5)
+      ..quadraticBezierTo(x, 65.5, x + 12.4, 70.5)
+      ..lineTo(x + 12.2, 67)
+      ..quadraticBezierTo(x, 62, x - 12.2, 67)
+      ..close();
+    _c.drawPath(band, _fill(const Color(0xFFFFF4E0)));
+    _c.drawCircle(Offset(x, 66), 1.9, _fill(_red));
+    for (final d in [0.0, 3.0]) {
+      _c.drawLine(
+        Offset(x + 12, 68.6),
+        Offset(x + 17, 69 + d * 1.5),
+        _line(const Color(0xFFFFF4E0), 1.5),
+      );
+    }
+    _c.restore();
+  }
+
+  void _badge(String s, Rect bubble, Color color) {
+    final w = _width(s, 6.5) + 7;
+    final r = Rect.fromLTWH(bubble.right - w - 1, bubble.bottom - 4, w, 9);
+    _round(r, 4.5, _fill(color));
+    _round(r, 4.5, _line(_paper, .7));
+    _text(s, r.center.dx, r.top + .6, size: 6.5, align: .5);
+  }
+
+  void _runner() {
+    final r = day.runner;
+    if (r == null) return;
+    final at = Stall.runner(r.seat, day.seats.length, r.k);
+    final way = at.dx > Stall.seatX(r.seat, day.seats.length) ? -1 : 1;
+    for (var i = 0; i < 4; i++) {
+      final y = 76.0 + i * 9;
+      _c.drawLine(
+        Offset(at.dx + way * (24 + i % 2 * 5), y),
+        Offset(at.dx + way * (38 + i % 2 * 9), y),
+        _line(const Color(0xAAFFF4E0), 1.3),
+      );
+    }
+    _c.save();
+    _c.translate(at.dx, 118);
+    _c.rotate(way * -.16);
+    _c.translate(-at.dx, -118);
+    _customer(r.who, at.dx, running: true);
+    _c.restore();
+  }
+
+  /// 눌러서 잡으라는 표시.
+  void _runnerMark() {
+    final r = day.runner;
+    if (r == null) return;
+    final at = Stall.runner(r.seat, day.seats.length, r.k);
+    final k = .5 + .5 * math.sin(fx.t * 16);
+    _c.drawCircle(
+      at,
+      29 + k * 4,
+      _line(Color.fromRGBO(255, 90, 60, .6 + .4 * k), 2.2),
+    );
+    for (var i = 0; i < 4; i++) {
+      final a = i * math.pi / 2 + fx.t * 3;
+      final d = Offset(math.cos(a), math.sin(a));
+      _c.drawLine(
+        at + d * (27 + k * 4),
+        at + d * (37 + k * 4),
+        _line(_gold, 2),
+      );
+    }
+  }
+
   /// 나무 이름표.
   void _tag(String s, double x, double y) {
     final w = _width(s, 7.5) + 8;

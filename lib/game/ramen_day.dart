@@ -18,7 +18,11 @@ class DayRules {
     this.pots = 1,
     this.chair = false,
     this.warmBowl = false,
+    this.surprises = true,
   });
+
+  /// 진상과 단체 손님이 오는지.
+  final bool surprises;
 
   final int number;
   final int pots;
@@ -37,7 +41,8 @@ class DayRules {
 
 enum Kind {
   office(Balance.price),
-  student(Balance.studentPrice);
+  student(Balance.studentPrice),
+  rude(Balance.price);
 
   const Kind(this.price);
   final int price;
@@ -102,8 +107,32 @@ class Receipt {
       bonus;
 }
 
+/// 함께 온 손님들.
+class Group {
+  Group(this.size);
+  final int size;
+  int served = 0;
+  bool failed = false;
+  bool get done => served == size;
+}
+
+/// 먹고 튀는 진상. [k]가 1이 되면 놓친다.
+class Runner {
+  Runner(this.who, this.seat);
+  final Customer who;
+  final int seat;
+  double time = 0;
+  double get k => time / Balance.runTime;
+}
+
 class Customer {
-  Customer(this.order, this.look, [this.kind = Kind.office]);
+  Customer(this.order, this.look, [this.kind = Kind.office, this.group]);
+  final Group? group;
+
+  /// 진상이 상을 내리친 횟수.
+  int bangs = 0;
+  double get patience =>
+      kind == Kind.rude ? Balance.rudePatience : Balance.patience;
   final Kind kind;
   final Order order;
 
@@ -113,7 +142,7 @@ class Customer {
   double ate = 0;
   Receipt? receipt;
 
-  double get patienceLeft => max(0, 1 - waited / Balance.patience);
+  double get patienceLeft => max(0, 1 - waited / patience);
 }
 
 class Bowl {
@@ -210,7 +239,9 @@ class RamenDay {
   RamenDay({this.rules = const DayRules(), Random? random})
     : _random = random ?? Random(),
       pots = List.filled(rules.pots, null),
-      seats = List.filled(rules.seats, null);
+      seats = List.filled(rules.seats, null) {
+    if (rules.surprises) _plan();
+  }
 
   final DayRules rules;
   final Random _random;
@@ -234,7 +265,56 @@ class RamenDay {
   /// 불판 위의 차슈와 손에 든 차슈.
   Chashu? grill, meat;
   bool pouring = false;
-  int _arrived = 0;
+  int _arrived = 0, _looks = 0;
+
+  /// 오늘 올 진상과 단체의 시각.
+  final List<double> _rudeAt = [], _groupAt = [];
+  Runner? runner;
+  Group? group;
+  int caught = 0, escaped = 0;
+
+  void _plan() {
+    final early = 42 + _random.nextDouble() * 14;
+    final late = 128 + _random.nextDouble() * 20;
+    if (rules.number >= 4) {
+      _rudeAt.addAll([early, late]);
+    } else {
+      _rudeAt.add(_random.nextBool() ? early : late);
+    }
+    _groupAt.add(74 + _random.nextDouble() * 30);
+  }
+
+  void _surprise() {
+    if (_rudeAt.isNotEmpty && time >= _rudeAt.first) {
+      _rudeAt.removeAt(0);
+      line.insert(0, _newCustomer(kind: Kind.rude));
+    }
+    if (_groupAt.isNotEmpty && time >= _groupAt.first) {
+      _groupAt.removeAt(0);
+      final g = group = Group(Balance.groupSize);
+      // 취향이 같아서 면 익힘은 모두 똑같이 시킨다.
+      final firmness = Firmness.values[_random.nextInt(Firmness.values.length)];
+      line.insertAll(0, [
+        for (var i = 0; i < g.size; i++)
+          _newCustomer(kind: Kind.office, group: g, firmness: firmness),
+      ]);
+    }
+  }
+
+  void _lose(Customer c) {
+    lost++;
+    c.group?.failed = true;
+  }
+
+  /// 도망가는 진상을 붙잡아 밥값과 벌금을 받는다.
+  bool catchRunner() {
+    final r = runner;
+    if (r == null) return false;
+    money += r.who.receipt!.paid + Balance.catchBonus;
+    caught++;
+    runner = null;
+    return true;
+  }
 
   double get timeLeft => max(0, Balance.dayLength - time);
   bool get closing => timeLeft == 0;
@@ -261,17 +341,39 @@ class RamenDay {
       if (c == null) continue;
       if (c.receipt != null) {
         c.ate += dt;
-        if (c.ate >= Balance.eatTime) seats[i] = null;
+        if (c.ate >= Balance.eatTime) {
+          seats[i] = null;
+          if (c.kind == Kind.rude) runner = Runner(c, i);
+        }
       } else {
         c.waited += dt;
-        if (c.waited >= Balance.patience) {
+        if (c.kind == Kind.rude &&
+            c.waited >= (c.bangs + 1) * Balance.bangEvery) {
+          c.bangs++;
+          for (final other in seats) {
+            if (other != null && other != c && other.receipt == null) {
+              other.waited += Balance.bangHurry;
+            }
+          }
+        }
+        if (c.waited >= c.patience) {
           seats[i] = null;
-          lost++;
+          _lose(c);
           combo = 0;
         }
       }
     }
 
+    final r = runner;
+    if (r != null) {
+      r.time += dt;
+      if (r.k >= 1) {
+        runner = null;
+        escaped++;
+      }
+    }
+
+    if (!closing) _surprise();
     while (_arrived * rules.arrivalEvery < Balance.dayLength &&
         _arrived * rules.arrivalEvery <= time) {
       line.add(_newCustomer());
@@ -283,9 +385,9 @@ class RamenDay {
 
     // 시간이 끝나면 줄은 돌려보내고, 앉은 손님까지만 받는다.
     if (closing) {
-      lost += line.length;
+      line.forEach(_lose);
       line.clear();
-      if (seats.every((c) => c == null)) {
+      if (runner == null && seats.every((c) => c == null)) {
         phase = Phase.over;
         pouring = false;
         strainer = null;
@@ -296,17 +398,19 @@ class RamenDay {
 
   bool _chance(double p) => _random.nextDouble() < p;
 
-  Customer _newCustomer() {
-    final student = rules.students && _chance(Balance.studentChance);
+  Customer _newCustomer({Kind? kind, Group? group, Firmness? firmness}) {
+    final student =
+        kind == null && rules.students && _chance(Balance.studentChance);
     return Customer(
       Order(
-        Firmness.values[_random.nextInt(Firmness.values.length)],
+        firmness ?? Firmness.values[_random.nextInt(Firmness.values.length)],
         scallion: _chance(Balance.scallionChance),
         chashu: rules.chashu && _chance(Balance.chashuChance),
         portions: student ? 2 : 1,
       ),
-      _arrived,
-      student ? Kind.student : Kind.office,
+      _looks++,
+      kind ?? (student ? Kind.student : Kind.office),
+      group,
     );
   }
 
@@ -398,8 +502,14 @@ class RamenDay {
     final c = seats[seat];
     if (c == null || c.receipt != null || bowl.cooked == null) return false;
     final receipt = c.receipt = _reward(c, bowl.judge(c.order, c.kind.price));
-    money += receipt.paid;
+    // 진상은 먹고 나서 튀므로, 잡아야 돈을 받는다.
+    if (c.kind != Kind.rude) money += receipt.paid;
     served++;
+    final g = c.group;
+    if (g != null) {
+      g.served++;
+      if (g.done) money += Balance.groupBonus;
+    }
     for (final f in receipt.faults) {
       faults[f] = (faults[f] ?? 0) + 1;
     }
@@ -428,6 +538,7 @@ class RamenDay {
 
   /// 지금 할 일 한 줄.
   String get hint {
+    if (runner != null) return '먹튀다! 도망가는 손님을 눌러서 잡아라!';
     final s = strainer;
     if (s != null) {
       return s.drained

@@ -82,6 +82,14 @@ class _StallScreenState extends State<StallScreen>
       return;
     }
     if (_game.stage != Stage.day) return _menu(at);
+    final r = _day.runner;
+    if (r != null) {
+      final spot = Stall.runner(r.seat, _day.seats.length, r.k);
+      if (Rect.fromCenter(center: spot, width: 58, height: 66).contains(at)) {
+        _day.catchRunner();
+        return;
+      }
+    }
     final grill = _day.rules.chashu;
     if (grill && Stall.grill.contains(at)) {
       if (!_day.placeMeat()) _meatPress = at;

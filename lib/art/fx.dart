@@ -85,6 +85,11 @@ class Fx {
   int _side = 0, _shakes = 0, _gear = 0, _debt = 0;
   bool _meatReady = false, _burnt = false, _filled = false, _last30 = false;
   List<bool> _ready = [];
+  final _bangs = Expando<int>();
+  Runner? _runner;
+  Group? _group;
+  bool _groupDone = false, _groupFailed = false;
+  int _caught = 0;
   List<Customer?> _seats = [];
 
   Offset get shake => _shake <= 0
@@ -176,6 +181,11 @@ class Fx {
     _ready = [for (final p in day.pots) _potReady(p)];
     _seats = List.of(day.seats);
     _last30 = day.timeLeft <= 30;
+    _runner = day.runner;
+    _group = day.group;
+    _groupDone = day.group?.done ?? false;
+    _groupFailed = day.group?.failed ?? false;
+    _caught = day.caught;
   }
 
   static bool _inLine(Bowl b) =>
@@ -287,15 +297,84 @@ class Fx {
       }
       if (c == null) continue;
       if (c != before) sound.play('bell');
+      if (c.bangs > (_bangs[c] ?? 0)) {
+        _bangs[c] = c.bangs;
+        _say('빨리 안 줘?!', at + const Offset(0, 20), red, 15);
+        _shake = .35;
+        sound.play('bang');
+      }
       final r = c.receipt;
       if (r == null || _seen[r] == true) continue;
       _seen[r] = true;
-      _served(at, r, day.combo);
+      // 진상의 돈은 잡아야 들어온다.
+      if (c.kind == Kind.rude) {
+        sound.play('tap');
+      } else {
+        _served(at, r, day.combo);
+      }
     }
+
+    _surprises(day, gold, red);
 
     if (day.timeLeft <= 30 && !_last30) {
       _say('마지막 30초!', const Offset(160, 84), red, 22);
       sound.play('bell');
+    }
+  }
+
+  void _surprises(RamenDay day, Color gold, Color red) {
+    const middle = Offset(160, 84);
+    final g = day.group;
+    if (g != null && g != _group) {
+      _say('단체 손님 ${g.size}명!', middle, const Color(0xFF9AD0FF), 22);
+      sound.play('group');
+    } else if (g != null) {
+      if (g.done && !_groupDone) {
+        _say('단체 완료! +${won(Balance.groupBonus)}', middle, gold, 19);
+        _coins(const Offset(160, 90), 12);
+        sound.play('finish');
+      }
+      if (g.failed && !_groupFailed) {
+        _say('단체가 실망했다…', middle, red, 15);
+      }
+    }
+
+    final r = day.runner, before = _runner;
+    if (r != null && r != before) {
+      _say('먹튀다!', Offset(Stall.seatX(r.seat, day.seats.length), 70), red, 20);
+      _shake = .3;
+      sound.play('alarm');
+    }
+    if (r == null && before != null) {
+      final at = Stall.runner(before.seat, day.seats.length, before.k);
+      final spot = Offset(at.dx.clamp(50, 270), at.dy);
+      if (day.caught > _caught) {
+        final paid = before.who.receipt!.paid + Balance.catchBonus;
+        _say('잡았다! +${won(paid)}', spot, gold, 17);
+        _coins(spot, 14);
+        _shake = .2;
+        sound.play('catch');
+        sound.play('coin');
+      } else {
+        _say('먹튀당했다…', spot, red, 17);
+        sound.play('bad');
+      }
+    }
+  }
+
+  void _coins(Offset at, int n) {
+    lastSale = t;
+    for (var i = 0; i < n; i++) {
+      sparks.add(
+        Spark(
+          SparkKind.coin,
+          at + Offset(_spread(30), 0),
+          Offset(_spread(90), -40 + _spread(20)),
+          .8,
+          delay: i * .04,
+          to: Stall.purse,
+        ),
+      );
     }
   }
 
