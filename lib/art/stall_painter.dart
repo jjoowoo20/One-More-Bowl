@@ -4,10 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 
 import '../game/balance.dart';
+import '../game/campaign.dart';
 import '../game/ramen_day.dart';
 import 'layout.dart';
 
-enum Held { nothing, rawNoodles, strainer, bowl }
+enum Held { nothing, rawNoodles, strainer, bowl, meat }
 
 /// 손에 든 것과 손의 위치.
 class Hand {
@@ -25,10 +26,11 @@ const _red = Color(0xFFC8402F);
 const _water = Color(0xFF7FB7C9);
 
 class StallPainter extends CustomPainter {
-  StallPainter(this.day, this.hand, Listenable repaint)
+  StallPainter(this.game, this.hand, Listenable repaint)
       : super(repaint: repaint);
 
-  final RamenDay day;
+  final Campaign game;
+  RamenDay get day => game.day;
   final Hand hand;
 
   late Canvas _c;
@@ -87,17 +89,25 @@ class StallPainter extends CustomPainter {
     _alley();
     for (var i = 0; i < day.seats.length; i++) {
       final c = day.seats[i];
-      if (c != null) _customer(c, Stall.seatX(i));
+      if (c != null) _customer(c, Stall.seatX(i, day.seats.length));
     }
     _counter();
     for (var i = 0; i < day.seats.length; i++) {
       final c = day.seats[i];
-      if (c != null) _bubble(c, Stall.seatX(i));
+      if (c != null) _bubble(c, Stall.seatX(i, day.seats.length));
     }
     _hud();
     _inHand();
-    if (day.phase == Phase.title) _title();
-    if (day.phase == Phase.over) _result();
+    switch (game.stage) {
+      case Stage.title:
+        _title();
+      case Stage.day:
+        break;
+      case Stage.night:
+        _night();
+      case Stage.ending:
+        _ending();
+    }
     canvas.restore();
   }
 
@@ -116,10 +126,12 @@ class StallPainter extends CustomPainter {
       }
     }
     // 간판
-    _box(2, 24, 17, 42, _ink);
-    _box(3, 25, 15, 40, _red);
-    _text('라', 10.5, 29, size: 11, align: .5);
-    _text('멘', 10.5, 45, size: 11, align: .5);
+    if (day.seats.length <= 3) {
+      _box(2, 24, 17, 42, _ink);
+      _box(3, 25, 15, 40, _red);
+      _text('라', 10.5, 29, size: 11, align: .5);
+      _text('멘', 10.5, 45, size: 11, align: .5);
+    }
     // 등불
     for (final x in [111.0, 209.0]) {
       _box(x, 14, 1, 8, _ink);
@@ -144,15 +156,25 @@ class StallPainter extends CustomPainter {
     const suits = [Color(0xFF3E5575), Color(0xFF5A4A66), Color(0xFF4C5F55)];
     const hairs = [Color(0xFF2B2026), Color(0xFF4A3024), Color(0xFF1E2230)];
     const skin = Color(0xFFEBBE96);
-    final suit = suits[c.look % 3], hair = hairs[(c.look ~/ 2) % 3];
+    final student = c.kind == Kind.student;
+    final suit = student ? const Color(0xFFD08A3C) : suits[c.look % 3], hair = hairs[(c.look ~/ 2) % 3];
     final eating = c.receipt != null;
     final bob = eating && (c.ate * 4).floor().isEven ? 1.0 : 0.0;
     final angry = !eating && c.patienceLeft < .3;
 
     _blob(x, 104, 19, 16, suit);
     _box(x - 19, 104, 38, 12, suit);
-    _box(x - 4, 90, 8, 12, _paper);
-    _box(x - 1, 92, 3, 14, _red);
+    if (student) {
+      // 후드티와 가방끈
+      _box(x - 8, 90, 16, 4, const Color(0xFFE5A85C));
+      _box(x - 3, 94, 1, 8, _paper);
+      _box(x + 3, 94, 1, 8, _paper);
+      _box(x - 14, 92, 4, 22, const Color(0xFF3B4A78));
+      _box(x + 10, 92, 4, 22, const Color(0xFF3B4A78));
+    } else {
+      _box(x - 4, 90, 8, 12, _paper);
+      _box(x - 1, 92, 3, 14, _red);
+    }
     final y = 74 + bob;
     _blob(x, y, 13, 14, hair);
     _blob(x, y + 3, 11, 11, skin);
@@ -190,12 +212,18 @@ class StallPainter extends CustomPainter {
       _text(r.comment, x, top + 18, size: 8, color: _ink, align: .5);
       return;
     }
-    _text('쇼유 · ${c.order.firmness.label}', x, top + 2,
+    final o = c.order;
+    _text('${o.portions > 1 ? '곱빼기' : '쇼유'} · ${o.firmness.label}', x, top + 2,
         size: 9, color: _ink, align: .5);
-    _text(c.order.scallion ? '파 올려서' : '파 빼고', x, top + 14,
-        size: 8,
-        color: c.order.scallion ? const Color(0xFF2F7D3A) : _red,
-        align: .5);
+    const yes = Color(0xFF2F7D3A);
+    final (toppings, color) = switch ((o.scallion, o.chashu)) {
+      _ when !day.rules.chashu => o.scallion ? ('파 올려서', yes) : ('파 빼고', _red),
+      (true, true) => ('파 + 차슈', yes),
+      (true, false) => ('파만', yes),
+      (false, true) => ('차슈만', yes),
+      (false, false) => ('토핑 없이', _red),
+    };
+    _text(toppings, x, top + 14, size: 8, color: color, align: .5);
     final left01 = c.patienceLeft;
     _box(left + 5, top + 27, w - 10, 3, const Color(0xFFD9C7A8));
     _box(left + 5, top + 27, (w - 10) * left01, 3,
@@ -218,11 +246,17 @@ class StallPainter extends CustomPainter {
       _box(i * 64 + 2, 116, 60, 62, const Color(0xFF50301F));
     }
     // 면
-    for (var i = 0; i < 5; i++) {
+    final grill = day.rules.chashu;
+    for (var i = 0; i < (grill ? 2 : 5); i++) {
+      if (grill) {
+        _noodleNest(30.0 + i * 20, 132);
+        continue;
+      }
       final x = 12.0 + (i % 3) * 20 + (i ~/ 3) * 10;
       _noodleNest(x, i < 3 ? 152 : 142);
     }
     _text('면', 6, 118);
+    if (grill) _grill();
     // 솥
     for (var i = 0; i < day.pots.length; i++) {
       _pot(i);
@@ -230,6 +264,12 @@ class StallPainter extends CustomPainter {
     // 그릇
     _text('그릇', 134, 118);
     if (hand.held != Held.bowl) _bowl(160, 140, day.bowl);
+    if (day.rules.soggy && day.bowl.cooked != null) {
+      final k = math.max(0.0, 1 - day.bowl.rested / day.rules.soggyAfter);
+      _box(139, 171, 42, 5, _ink);
+      _box(140, 172, 40, 3, const Color(0xFF6E7480));
+      _box(140, 172, 40 * k, 3, k < .35 ? _red : _green);
+    }
     // 육수
     _text('육수', 198, 118);
     _blob(224, 146, 22, 8, _ink);
@@ -262,7 +302,7 @@ class StallPainter extends CustomPainter {
     _box(304, 166, 1, 9, _ink);
     _text('버리기', 262, 162, size: 7);
 
-    if (day.phase == Phase.open) {
+    if (game.stage == Stage.day) {
       _box(66, 103, 188, 11, _ink.withValues(alpha: .85));
       _text(day.hint, 160, 103.5, size: 8, align: .5);
     }
@@ -275,10 +315,45 @@ class StallPainter extends CustomPainter {
     _box(x - 3, y + 1, 8, 1, _noodleDark);
   }
 
+  static Color _meatColor(double t) => t > Balance.meatTo
+      ? const Color(0xFF2E211D)
+      : t >= Balance.meatFrom
+          ? const Color(0xFF9C5A34)
+          : const Color(0xFFE59A8E);
+
+  /// 보이는 쪽은 윗면이다.
+  void _meat(double x, double y, Chashu m) {
+    _blob(x, y + 1, 11, 6, _ink);
+    _blob(x, y, 10, 5, _meatColor(m.sides[1 - m.down]));
+    _box(x - 5, y - 2, 8, 1, const Color(0xFFF3D3BC));
+    _box(x - 3, y + 1, 7, 1, const Color(0xFFF3D3BC));
+  }
+
+  void _grill() {
+    _box(2, 145, 60, 2, const Color(0xFF6B4129));
+    _text('차슈', 4, 148, size: 7);
+    _box(24, 149, 37, 19, _ink);
+    for (var i = 0; i < 6; i++) {
+      _box(26 + i * 6, 150, 3, 17, const Color(0xFF565C68));
+    }
+    // 아랫면 굽기 막대. 초록 칸에서 뒤집는다.
+    const full = 8.0, left = 5.0, w = 54.0;
+    _box(left - 1, 171, w + 2, 6, _ink);
+    _box(left + Balance.meatFrom / full * w, 172,
+        (Balance.meatTo - Balance.meatFrom) / full * w, 4, _green);
+    final m = day.grill;
+    if (m == null) return;
+    _meat(42, 158, m);
+    _steam(42, 152);
+    final k = math.min(m.sides[m.down] / full, 1.0);
+    _box(left + k * w - 1, 169, 2, 9, m.burnt ? _red : _paper);
+  }
+
   void _pot(int i) {
     final r = Stall.pot(i, day.pots.length);
     final x = r.center.dx, half = r.width / 2 - 6;
-    final cooked = day.pots[i];
+    final inside = day.pots[i];
+    final cooked = inside?.cooked;
     if (i == 0) _text('솥', 70, 118);
     _box(x - half, 140, half * 2, 18, const Color(0xFF565C68));
     _blob(x, 158, half, 5, const Color(0xFF565C68));
@@ -295,6 +370,9 @@ class StallPainter extends CustomPainter {
       }
       _steam(x, 134);
     }
+    if (inside != null && inside.portions > 1) {
+      _text('곱빼기', x, 146, size: 7, color: _noodle, align: .5);
+    }
     // 익힘 막대: 초록 칸이 '꼬들'과 '보통'.
     const full = 12.0;
     final w = half * 2, left = x - half;
@@ -304,7 +382,12 @@ class StallPainter extends CustomPainter {
       _box(left + from, 165, Balance.cookSlack * 2 / full * w, 4, _green);
       _text(day.pots.length == 1 ? f.label : f.label[0],
           left + f.seconds / full * w, 170,
-          size: 6, align: .5);
+          size: 6,
+          align: day.pots.length == 1
+              ? .5
+              : f == Firmness.firm
+                  ? .8
+                  : .2);
     }
     if (cooked != null) {
       final k = math.min(cooked / full, 1.0);
@@ -323,12 +406,14 @@ class StallPainter extends CustomPainter {
       final level = 1 - (i + .5) / (rows - 3);
       _box(x - inner, y + i, inner * 2, 1,
           level <= b.broth ? _soup : const Color(0xFF3A2A2C));
-      if (b.cooked != null && i > 7) {
+      if (b.cooked != null && i > (b.portions > 1 ? 4 : 7)) {
         _box(x - inner + 3, y + i, inner * 2 - 6, 1,
             i.isEven ? _noodle : _noodleDark);
       }
     }
     _box(x - 9, y + rows, 18, 2, const Color(0xFFD9C7A8));
+    final m = b.chashu;
+    if (m != null) _meat(x + 7, y + 6, m);
     if (b.scallion) {
       final surface = b.broth > .4
           ? ((1 - b.broth) * (rows - 3)).roundToDouble()
@@ -358,6 +443,9 @@ class StallPainter extends CustomPainter {
         _noodleNest(x, y);
       case Held.bowl:
         _bowl(x, y - 12, day.bowl);
+      case Held.meat:
+        final m = day.meat;
+        if (m != null) _meat(x, y, m);
       case Held.strainer:
         final s = day.strainer;
         if (s == null) return;
@@ -374,7 +462,7 @@ class StallPainter extends CustomPainter {
 
   void _hud() {
     _box(0, 0, 320, 14, _ink);
-    _text('1일차', 5, 2);
+    _text('${game.number}일차', 5, 2);
     final left = day.timeLeft.ceil();
     _text(
         day.closing
@@ -387,40 +475,75 @@ class StallPainter extends CustomPainter {
     _text(won(day.money), 315, 2, color: _noodle, align: 1);
   }
 
-  void _button(String label) {
-    final r = Stall.button;
-    _box(r.left - 1, r.top - 1, r.width + 2, r.height + 2, _paper);
-    _box(r.left, r.top, r.width, r.height, _red);
-    _text(label, r.center.dx, r.top + 4, size: 11, align: .5);
+  void _button(Rect r, String label, {bool on = true}) {
+    _box(r.left - 1, r.top - 1, r.width + 2, r.height + 2,
+        on ? _paper : const Color(0xFF6E7480));
+    _box(r.left, r.top, r.width, r.height, on ? _red : const Color(0xFF3A3540));
+    _text(label, r.center.dx, r.top + 4,
+        size: 11, color: on ? _paper : const Color(0xFF949BA8), align: .5);
   }
 
   void _title() {
     _box(0, 0, 320, 180, _ink.withValues(alpha: .8));
     _text('한 그릇만 더', 160, 36, size: 30, align: .5);
-    _text('7일 안에 가게 빚 ${won(Balance.debt)}을 갚아야 한다', 160, 82,
+    _text('${Balance.lastDay}일 안에 가게 빚 ${won(Balance.debt)}을 갚아야 한다', 160, 82,
         size: 10, color: _noodle, align: .5);
-    _text('1일차 · 쇼유 라멘', 160, 102, size: 9, align: .5);
-    _button('가게 열기');
+    if (game.canResume) {
+      _text('${game.number}일차 · 남은 빚 ${won(game.debt)}', 160, 102,
+          size: 9, align: .5);
+      _button(Stall.leftButton, '이어하기');
+      _button(Stall.rightButton, '처음부터');
+    } else {
+      _button(Stall.button, '가게 열기');
+    }
   }
 
-  void _result() {
-    _box(0, 0, 320, 180, _ink.withValues(alpha: .88));
-    _text('1일차 끝', 160, 14, size: 18, align: .5);
-    _text(won(day.money), 160, 40, size: 22, color: _noodle, align: .5);
-    _text('대접한 손님 ${day.served}명 · 놓친 손님 ${day.lost}명', 160, 72,
-        size: 9, align: .5);
+  void _night() {
+    _box(0, 0, 320, 180, _ink.withValues(alpha: .9));
+    _text('${game.number}일차 밤', 30, 6, size: 15);
+    _text('가진 돈 ${won(game.money)}', 290, 5,
+        size: 10, color: _noodle, align: 1);
+    _text('남은 빚 ${won(game.debt)}', 290, 19,
+        size: 10, color: const Color(0xFFFF8A5C), align: 1);
+    if (day.phase == Phase.over) {
+      int n(Fault f) => day.faults[f] ?? 0;
+      _text(
+          '번 돈 ${won(day.money)} · 대접 ${day.served}명 · 놓침 ${day.lost}명',
+          160, 37, size: 9, align: .5);
+      _text(
+          '실수  면 ${n(Fault.noodle)} · 육수 ${n(Fault.broth)} · '
+          '토핑 ${n(Fault.topping)}',
+          160, 51, size: 8, align: .5);
+    }
+    for (final g in Gear.values) {
+      final r = Stall.shopRow(g.index);
+      final owned = game.gear.contains(g), can = game.canBuy(g);
+      _box(r.left, r.top, r.width, r.height,
+          can ? const Color(0xFF6B4129) : const Color(0xFF2C2732));
+      final color = can ? _paper : const Color(0xFF949BA8);
+      _text(g.label, r.left + 7, r.top + 5, size: 10, color: color);
+      _text(g.effect, r.left + 70, r.top + 6, size: 8, color: color);
+      _text(owned ? '있음' : won(g.cost), r.right - 7, r.top + 5,
+          size: 10, color: owned ? _green : color, align: 1);
+    }
+    _button(Stall.leftButton, '빚 갚기', on: game.money > 0);
+    _button(Stall.rightButton, '다음 날');
+  }
+
+  void _ending() {
+    _box(0, 0, 320, 180, _ink.withValues(alpha: .9));
+    final won_ = game.debt == 0;
+    _text(won_ ? '빚을 다 갚았다!' : '가게를 넘겼다', 160, 34,
+        size: 24, color: won_ ? _noodle : const Color(0xFFFF8A5C), align: .5);
     _text(
-        '실수  면 ${day.faults[Fault.noodle] ?? 0} · 육수 '
-        '${day.faults[Fault.broth] ?? 0} · 토핑 ${day.faults[Fault.topping] ?? 0}',
-        160,
-        88,
-        size: 9,
-        align: .5);
-    _text('남은 빚 ${won(day.debtLeft)}', 160, 110,
-        size: 11, color: const Color(0xFFFF8A5C), align: .5);
-    _button('다시 하기');
+        won_
+            ? '${game.number}일 만에 골목의 불을 지켰다'
+            : '${won(game.debt)}이 모자랐다',
+        160, 76, size: 11, align: .5);
+    if (won_) _text('남은 돈 ${won(game.money)}', 160, 98, size: 10, align: .5);
+    _button(Stall.button, '처음으로');
   }
 
   @override
-  bool shouldRepaint(StallPainter old) => old.day != day || old.hand != hand;
+  bool shouldRepaint(StallPainter old) => old.game != game || old.hand != hand;
 }

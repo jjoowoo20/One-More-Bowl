@@ -18,7 +18,7 @@ Bowl good(Order o) => Bowl()
 
 void main() {
   const order = Order(Firmness.firm, scallion: true);
-  RamenDay open() => RamenDay(random: Random(1))..start();
+  RamenDay open() => RamenDay(random: Random(1));
 
   test('셋 다 맞으면 팁까지 만 원', () {
     expect(good(order).judge(order).paid, 10000);
@@ -47,7 +47,7 @@ void main() {
   });
 
   test('올렸다 내리기 세 번이면 물이 빠지고, 잔떨림은 세지 않는다', () {
-    final s = Strainer(0, 6, 100);
+    final s = Strainer(0, Noodles(6), 100);
     for (var i = 0; i < 20; i++) {
       s.moveTo(i.isEven ? 97 : 100);
     }
@@ -82,7 +82,6 @@ void main() {
       }
     }
     expect((day.served, day.lost, day.money), (10, 0, 100000));
-    expect(day.debtLeft, 400000);
   });
 
   test('아무것도 안 해도 하루는 끝나고 손님 수가 맞는다', () {
@@ -99,7 +98,7 @@ void main() {
     pass(day, 2);
     day.lift(0, 100);
     expect(day.dropInBowl(), false);
-    expect(day.pots[0], closeTo(2, .01));
+    expect(day.pots[0]!.cooked, closeTo(2, .01));
   });
 
   test('면 없는 그릇은 낼 수 없다', () {
@@ -111,5 +110,56 @@ void main() {
   test('돈 표기', () {
     expect([won(0), won(12000), won(1234567)],
         ['₩0', '₩12,000', '₩1,234,567']);
+  });
+
+  Chashu meat(double a, double b) => Chashu()
+    ..sides[0] = a
+    ..sides[1] = b;
+
+  test('차슈는 양면이 다 익어야 하고 타면 안 된다', () {
+    const o = Order(Firmness.firm, scallion: true, chashu: true);
+    int paid(Chashu? m) => (good(o)..chashu = m).judge(o).paid;
+    expect(paid(meat(4, 4)), 10000);
+    expect([paid(null), paid(meat(4, 1)), paid(meat(4, 7))], [6000, 6000, 6000]);
+    expect((good(order)..chashu = meat(4, 4)).judge(order).paid, 6000);
+  });
+
+  test('차슈는 아래로 놓인 면만 익는다', () {
+    final day = RamenDay(rules: const DayRules(number: 2), random: Random(1));
+    day.placeMeat();
+    pass(day, 4);
+    day.flipMeat();
+    pass(day, 2);
+    expect(day.grill!.sides[0], closeTo(4, .01));
+    expect(day.grill!.sides[1], closeTo(2, .01));
+    expect(day.grill!.good, false);
+  });
+
+  test('곱빼기는 면을 두 번 넣고, 넣으면 익은 정도가 반으로 준다', () {
+    final day = RamenDay(rules: const DayRules(number: 2), random: Random(1));
+    day.addNoodles(0);
+    pass(day, 2);
+    expect(day.addNoodles(0), true);
+    expect(day.pots[0]!.cooked, closeTo(1, .01));
+    expect(day.addNoodles(0), false);
+    const o = Order(Firmness.firm, scallion: true, portions: 2);
+    expect(good(o).judge(o, 6000).paid, 4000);
+    expect((good(o)..portions = 2).judge(o, 6000).paid, 8000);
+  });
+
+  test('1일차에는 차슈도 곱빼기도 없다', () {
+    final day = open();
+    expect(day.placeMeat(), false);
+    day.addNoodles(0);
+    expect(day.addNoodles(0), false);
+  });
+
+  test('3일차부터 면이 불고, 보온 그릇이면 더 버틴다', () {
+    for (final (number, warm, soggy) in [(2, false, false), (3, false, true), (3, true, false)]) {
+      final day = RamenDay(rules: DayRules(number: number, warmBowl: warm));
+      day.bowl.cooked = 6;
+      pass(day, 12);
+      expect(day.bowl.soggy, soggy, reason: '$number일차 보온 $warm');
+    }
   });
 }

@@ -11,28 +11,90 @@ enum Firmness {
   final double seconds;
 }
 
+/// 그날 영업의 조건. 날짜와 산 장비로 정해진다.
+class DayRules {
+  const DayRules({
+    this.number = 1,
+    this.pots = 1,
+    this.chair = false,
+    this.warmBowl = false,
+  });
+
+  final int number;
+  final int pots;
+  final bool chair, warmBowl;
+
+  bool get chashu => number >= 2;
+  bool get students => number >= 2;
+  bool get soggy => number >= 3;
+
+  int get seats => Balance.seats + (chair ? 1 : 0);
+  double get arrivalEvery =>
+      chair ? Balance.arrivalWithChair : Balance.arrivalEvery;
+  double get soggyAfter =>
+      warmBowl ? Balance.soggyAfterWarm : Balance.soggyAfter;
+}
+
+enum Kind {
+  office(Balance.price),
+  student(Balance.studentPrice);
+
+  const Kind(this.price);
+  final int price;
+}
+
 class Order {
-  const Order(this.firmness, {required this.scallion});
+  const Order(this.firmness,
+      {required this.scallion, this.chashu = false, this.portions = 1});
   final Firmness firmness;
-  final bool scallion;
+  final bool scallion, chashu;
+
+  /// 면 몇 덩이. 곱빼기는 2.
+  final int portions;
+}
+
+/// 불판 위의 차슈. 아래로 놓인 면만 익는다.
+class Chashu {
+  final List<double> sides = [0, 0];
+  int down = 0;
+
+  void flip() => down = 1 - down;
+  bool get raw => sides.any((t) => t < Balance.meatFrom);
+  bool get burnt => sides.any((t) => t > Balance.meatTo);
+  bool get good => !raw && !burnt;
+}
+
+/// 솥에 든 면.
+class Noodles {
+  Noodles([this.cooked = 0, this.portions = 1]);
+  double cooked;
+  int portions;
+
+  /// 찬 면을 더 넣으면 그만큼 덜 익은 상태로 돌아간다.
+  void add() {
+    cooked = cooked * portions / (portions + 1);
+    portions++;
+  }
 }
 
 enum Fault { noodle, broth, topping }
 
 /// 그릇을 받은 손님의 평가.
 class Receipt {
-  const Receipt(this.faults, this.comment);
+  const Receipt(this.faults, this.comment, [this.price = Balance.price]);
+  final int price;
   final Set<Fault> faults;
   final String comment;
 
   int get paid =>
-      Balance.price -
+      price -
       faults.length * Balance.faultCost +
       (faults.isEmpty ? Balance.tip : 0);
 }
 
 class Customer {
-  Customer(this.order, this.look);
+  Customer(this.order, this.look, [this.kind = Kind.office]);
+  final Kind kind;
   final Order order;
 
   /// 겉모습 번호.
@@ -49,11 +111,18 @@ class Bowl {
   double? cooked;
   bool drained = false;
   double broth = 0;
+  int portions = 1;
   bool scallion = false;
+  Chashu? chashu;
 
-  bool get isEmpty => cooked == null && broth == 0 && !scallion;
+  /// 면을 담고 지난 시간과, 그래서 불었는지.
+  double rested = 0;
+  bool soggy = false;
 
-  Receipt judge(Order order) {
+  bool get isEmpty =>
+      cooked == null && broth == 0 && !scallion && chashu == null;
+
+  Receipt judge(Order order, [int price = Balance.price]) {
     final faults = <Fault>{};
     final comments = <String>[];
     final off = (cooked ?? 0) - order.firmness.seconds;
@@ -63,6 +132,12 @@ class Bowl {
     } else if (!drained) {
       faults.add(Fault.noodle);
       comments.add('면에 물이 흥건해');
+    } else if (soggy) {
+      faults.add(Fault.noodle);
+      comments.add('면이 불었어');
+    } else if (portions != order.portions) {
+      faults.add(Fault.noodle);
+      comments.add(portions < order.portions ? '곱빼기인데?' : '너무 많아');
     }
     final level = broth - Balance.brothLine;
     if (level.abs() > Balance.brothSlack) {
@@ -73,15 +148,26 @@ class Bowl {
       faults.add(Fault.topping);
       comments.add(scallion ? '파 빼랬는데' : '파가 없네');
     }
-    return Receipt(faults, comments.isEmpty ? '딱 좋아!' : comments.first);
+    final meat = chashu;
+    if ((meat != null) != order.chashu || (meat != null && !meat.good)) {
+      faults.add(Fault.topping);
+      comments.add(meat == null
+          ? '차슈가 없네'
+          : !order.chashu
+              ? '차슈 안 시켰어'
+              : meat.burnt
+                  ? '차슈가 탔어'
+                  : '차슈가 덜 익었어');
+    }
+    return Receipt(faults, comments.isEmpty ? '딱 좋아!' : comments.first, price);
   }
 }
 
 /// 솥에서 건져 손에 들고 있는 면.
 class Strainer {
-  Strainer(this.pot, this.cooked, this._extreme);
+  Strainer(this.pot, this.noodles, this._extreme);
   final int pot;
-  final double cooked;
+  final Noodles noodles;
   int shakes = 0;
 
   double _extreme;
@@ -101,62 +187,51 @@ class Strainer {
   bool get drained => shakes >= Balance.shakesNeeded;
 }
 
-enum Phase { title, open, over }
+enum Phase { open, over }
 
-/// 1일차 영업. 화면을 전혀 모르며, [tick]으로만 시간이 흐른다.
+/// 하루 영업. 화면을 전혀 모르며, [tick]으로만 시간이 흐른다.
 class RamenDay {
-  RamenDay({this.balance = const Balance(), Random? random})
-      : _random = random ?? Random() {
-    _reset();
-  }
+  RamenDay({this.rules = const DayRules(), Random? random})
+      : _random = random ?? Random(),
+        pots = List.filled(rules.pots, null),
+        seats = List.filled(rules.seats, null);
 
-  final Balance balance;
+  final DayRules rules;
   final Random _random;
 
-  Phase phase = Phase.title;
+  Phase phase = Phase.open;
   double time = 0;
   int money = 0;
   int served = 0;
   int lost = 0;
   final Map<Fault, int> faults = {};
 
-  /// 솥마다 면을 삶은 시간. 비었으면 null.
-  late List<double?> pots;
-  late List<Customer?> seats;
+  final List<Noodles?> pots;
+  final List<Customer?> seats;
   final List<Customer> line = [];
   Bowl bowl = Bowl();
   Strainer? strainer;
+
+  /// 불판 위의 차슈와 손에 든 차슈.
+  Chashu? grill, meat;
   bool pouring = false;
   int _arrived = 0;
 
   double get timeLeft => max(0, Balance.dayLength - time);
   bool get closing => timeLeft == 0;
-  int get debtLeft => max(0, Balance.debt - money);
-
-  void _reset() {
-    time = 0;
-    money = served = lost = _arrived = 0;
-    faults.clear();
-    pots = List.filled(balance.pots, null);
-    seats = List.filled(Balance.seats, null);
-    line.clear();
-    bowl = Bowl();
-    strainer = null;
-    pouring = false;
-  }
-
-  void start() {
-    _reset();
-    phase = Phase.open;
-  }
 
   void tick(double dt) {
     if (phase != Phase.open) return;
     time += dt;
 
     for (var i = 0; i < pots.length; i++) {
-      final cooked = pots[i];
-      if (cooked != null) pots[i] = cooked + dt;
+      pots[i]?.cooked += dt;
+    }
+    final g = grill;
+    if (g != null) g.sides[g.down] += dt;
+    if (rules.soggy && bowl.cooked != null) {
+      bowl.rested += dt;
+      bowl.soggy = bowl.rested > rules.soggyAfter;
     }
     if (pouring) {
       bowl.broth = min(1, bowl.broth + Balance.pourPerSecond * dt);
@@ -177,8 +252,8 @@ class RamenDay {
       }
     }
 
-    while (_arrived * Balance.arrivalEvery < Balance.dayLength &&
-        _arrived * Balance.arrivalEvery <= time) {
+    while (_arrived * rules.arrivalEvery < Balance.dayLength &&
+        _arrived * rules.arrivalEvery <= time) {
       line.add(_newCustomer());
       _arrived++;
     }
@@ -194,32 +269,78 @@ class RamenDay {
         phase = Phase.over;
         pouring = false;
         strainer = null;
+        meat = null;
       }
     }
   }
 
-  Customer _newCustomer() => Customer(
-        Order(
-          Firmness.values[_random.nextInt(Firmness.values.length)],
-          scallion: _random.nextInt(4) != 0,
-        ),
-        _arrived,
-      );
+  bool _chance(double p) => _random.nextDouble() < p;
 
+  Customer _newCustomer() {
+    final student = rules.students && _chance(Balance.studentChance);
+    return Customer(
+      Order(
+        Firmness.values[_random.nextInt(Firmness.values.length)],
+        scallion: _chance(Balance.scallionChance),
+        chashu: rules.chashu && _chance(Balance.chashuChance),
+        portions: student ? 2 : 1,
+      ),
+      _arrived,
+      student ? Kind.student : Kind.office,
+    );
+  }
+
+  /// 빈 솥에 넣거나, 곱빼기가 있는 날이면 한 덩이 더 넣는다.
   bool addNoodles(int pot) {
-    if (phase != Phase.open || pots[pot] != null || strainer?.pot == pot) {
-      return false;
+    if (phase != Phase.open || strainer?.pot == pot) return false;
+    final inside = pots[pot];
+    if (inside == null) {
+      pots[pot] = Noodles();
+      return true;
     }
-    pots[pot] = 0;
+    if (!rules.students || inside.portions >= 2) return false;
+    inside.add();
     return true;
   }
 
   bool lift(int pot, double y) {
-    final cooked = pots[pot];
-    if (phase != Phase.open || cooked == null || strainer != null) return false;
+    final inside = pots[pot];
+    if (phase != Phase.open || inside == null || strainer != null) return false;
     pots[pot] = null;
-    strainer = Strainer(pot, cooked, y);
+    strainer = Strainer(pot, inside, y);
     return true;
+  }
+
+  /// 빈 불판이면 차슈를 올린다.
+  bool placeMeat() {
+    if (phase != Phase.open || !rules.chashu || grill != null || meat != null) {
+      return false;
+    }
+    grill = Chashu();
+    return true;
+  }
+
+  void flipMeat() => grill?.flip();
+
+  bool liftMeat() {
+    if (grill == null || meat != null) return false;
+    meat = grill;
+    grill = null;
+    return true;
+  }
+
+  void putBackMeat() {
+    if (meat == null) return;
+    grill = meat;
+    meat = null;
+  }
+
+  void tossMeat() => meat = null;
+
+  void dropMeatInBowl() {
+    if (bowl.chashu != null) return putBackMeat();
+    bowl.chashu = meat;
+    meat = null;
   }
 
   /// 그릇에 이미 면이 있으면 담지 않고 솥으로 되돌린다.
@@ -231,7 +352,8 @@ class RamenDay {
       return false;
     }
     bowl
-      ..cooked = s.cooked
+      ..cooked = s.noodles.cooked
+      ..portions = s.noodles.portions
       ..drained = s.drained;
     strainer = null;
     return true;
@@ -240,7 +362,7 @@ class RamenDay {
   void putBack() {
     final s = strainer;
     if (s == null) return;
-    pots[s.pot] = s.cooked;
+    pots[s.pot] = s.noodles;
     strainer = null;
   }
 
@@ -255,7 +377,7 @@ class RamenDay {
   bool serve(int seat) {
     final c = seats[seat];
     if (c == null || c.receipt != null || bowl.cooked == null) return false;
-    final receipt = c.receipt = bowl.judge(c.order);
+    final receipt = c.receipt = bowl.judge(c.order, c.kind.price);
     money += receipt.paid;
     served++;
     for (final f in receipt.faults) {
@@ -273,11 +395,20 @@ class RamenDay {
           ? '물이 다 빠졌다! 그릇에 놓기'
           : '위아래로 흔들어 물 털기 ${s.shakes}/${Balance.shakesNeeded}';
     }
+    final g = grill;
+    if (g != null) {
+      if (g.burnt) return '차슈가 탔다! 버리기 통으로';
+      if (g.good) return '차슈 완성! 그릇에 올리기';
+      if (g.sides[g.down] >= Balance.meatFrom) return '차슈를 눌러서 뒤집기!';
+    }
+    if (bowl.soggy) return '면이 불었다! 그릇을 버리고 다시';
     if (bowl.cooked != null) {
       if (bowl.broth < Balance.brothLine - Balance.brothSlack) {
         return '육수를 꾹 눌러 그릇의 선까지';
       }
-      return '주문대로 파를 올리고, 그릇을 손님에게';
+      return rules.chashu
+          ? '주문대로 토핑을 올리고, 그릇을 손님에게'
+          : '주문대로 파를 올리고, 그릇을 손님에게';
     }
     if (pots.any((p) => p != null)) return '주문한 익힘 칸에 오면 면을 건져 올리기';
     return '면을 솥으로 끌어다 넣기';

@@ -4,15 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ramen/art/layout.dart';
 import 'package:ramen/game/balance.dart';
-import 'package:ramen/game/ramen_day.dart';
+import 'package:ramen/game/campaign.dart';
 import 'package:ramen/main.dart';
 
 void main() {
   for (final pots in [1, 2]) {
     testWidgets('손으로 한 그릇을 끝까지 만들어 낸다 (솥 $pots개)', (tester) async {
-      final day =
-          RamenDay(balance: Balance(pots: pots), random: Random(1));
-      await tester.pumpWidget(RamenApp(day: day));
+      final game = Campaign(startingPots: pots, random: Random(1));
+      await tester.pumpWidget(RamenApp(game: game));
       final area = tester.getRect(find.byKey(const Key('stall')));
       Offset at(Offset p) => area.topLeft + p * (area.width / Stall.width);
       Future<void> wait(double seconds) async {
@@ -24,10 +23,11 @@ void main() {
       final pot = Stall.pot(pots - 1, pots).center;
       await tester.tapAt(at(Stall.button.center));
       await wait(.5);
+      final day = game.day;
       final order = day.seats[0]!.order;
 
       await tester.dragFrom(
-          at(Stall.noodles.center), at(pot) - at(Stall.noodles.center));
+          at(Stall.noodles(grill: false).center), at(pot) - at(Stall.noodles(grill: false).center));
       await wait(order.firmness.seconds);
 
       final lift = await tester.startGesture(at(pot));
@@ -46,7 +46,7 @@ void main() {
 
       if (order.scallion) await tester.tapAt(at(Stall.scallion.center));
       await tester.dragFrom(at(Stall.bowl.center),
-          at(Stall.seat(0).center) - at(Stall.bowl.center));
+          at(Stall.seat(0, 3).center) - at(Stall.bowl.center));
       await wait(.2);
 
       expect(day.seats[0]!.receipt!.faults, isEmpty);
@@ -54,4 +54,28 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('2일차 불판: 누르면 올리고, 누르면 뒤집고, 끌면 그릇으로', (tester) async {
+    final game = Campaign(startDay: 2, random: Random(1));
+    await tester.pumpWidget(RamenApp(game: game));
+    final area = tester.getRect(find.byKey(const Key('stall')));
+    Offset at(Offset p) => area.topLeft + p * (area.width / Stall.width);
+    Future<void> wait(double seconds) async {
+      for (var i = 0; i < (seconds * 20).round(); i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    await tester.tapAt(at(Stall.button.center));
+    await wait(.1);
+    await tester.tapAt(at(Stall.grill.center));
+    await wait(4);
+    await tester.tapAt(at(Stall.grill.center));
+    await wait(4);
+    await tester.dragFrom(
+        at(Stall.grill.center), at(Stall.bowl.center) - at(Stall.grill.center));
+    expect(game.day.bowl.chashu!.good, true);
+    expect(game.day.grill, null);
+    expect(tester.takeException(), isNull);
+  });
 }

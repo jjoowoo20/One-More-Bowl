@@ -6,7 +6,12 @@ abstract final class Stall {
   static const height = 180.0;
 
   static const counterTop = 114.0;
-  static const noodles = Rect.fromLTWH(0, counterTop, 64, 66);
+  static const _left = Rect.fromLTWH(0, counterTop, 64, 66);
+  static const _leftTop = Rect.fromLTWH(0, counterTop, 64, 32);
+
+  /// 불판이 생기면 면 자리가 반으로 준다.
+  static Rect noodles({required bool grill}) => grill ? _leftTop : _left;
+  static const grill = Rect.fromLTWH(0, 146, 64, 34);
   static const potArea = Rect.fromLTWH(64, counterTop, 64, 66);
   static const bowl = Rect.fromLTWH(128, counterTop, 64, 66);
   static const broth = Rect.fromLTWH(192, counterTop, 64, 66);
@@ -20,6 +25,14 @@ abstract final class Stall {
     return Rect.fromLTWH(potArea.left + w * i, potArea.top, w, potArea.height);
   }
 
-  static double seatX(int i) => 62.0 + 98 * i;
-  static Rect seat(int i) => Rect.fromLTWH(seatX(i) - 44, 14, 88, 98);
+  static const leftButton = Rect.fromLTWH(48, 150, 108, 22);
+  static const rightButton = Rect.fromLTWH(164, 150, 108, 22);
+  static Rect shopRow(int i) => Rect.fromLTWH(30, 68.0 + 26 * i, 260, 23);
+
+  static double seatX(int i, int count) =>
+      count <= 3 ? 62.0 + 98 * i : 42.0 + 78 * i;
+  static Rect seat(int i, int count) {
+    final w = count <= 3 ? 88.0 : 78.0;
+    return Rect.fromLTWH(seatX(i, count) - w / 2, 14, w, 98);
+  }
 }

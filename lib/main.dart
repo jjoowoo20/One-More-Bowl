@@ -1,24 +1,31 @@
 import 'package:flutter/material.dart';
 
-import 'game/balance.dart';
-import 'game/ramen_day.dart';
+import 'game/campaign.dart';
+import 'game/prefs_slot.dart';
 import 'screens/stall_screen.dart';
 
-/// 개발용 스위치. 예: flutter run --dart-define=POTS=2 --dart-define=SPEED=5
+/// 개발용 스위치. 예: flutter run --dart-define=DAY=2 --dart-define=SPEED=5
+/// 하나라도 쓰면 저장하지 않는다.
 const _pots = int.fromEnvironment('POTS', defaultValue: 1);
 const _speed = int.fromEnvironment('SPEED', defaultValue: 1);
+const _day = int.fromEnvironment('DAY', defaultValue: 1);
 
-void main() => runApp(
-      RamenApp(
-        day: RamenDay(balance: const Balance(pots: _pots)),
-        speed: _speed.toDouble(),
-      ),
-    );
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  const testing = _pots != 1 || _speed != 1 || _day != 1;
+  final game = Campaign(
+    slot: testing ? null : PrefsSlot(),
+    startDay: _day,
+    startingPots: _pots,
+  );
+  await game.load();
+  runApp(RamenApp(game: game, speed: _speed.toDouble()));
+}
 
 class RamenApp extends StatelessWidget {
-  const RamenApp({super.key, required this.day, this.speed = 1});
+  const RamenApp({super.key, required this.game, this.speed = 1});
 
-  final RamenDay day;
+  final Campaign game;
   final double speed;
 
   @override
@@ -26,6 +33,6 @@ class RamenApp extends StatelessWidget {
         title: '한 그릇만 더',
         debugShowCheckedModeBanner: false,
         theme: ThemeData.dark(),
-        home: StallScreen(day: day, speed: speed),
+        home: StallScreen(game: game, speed: speed),
       );
 }

@@ -5,12 +5,13 @@ import 'package:flutter/scheduler.dart';
 
 import '../art/layout.dart';
 import '../art/stall_painter.dart';
+import '../game/campaign.dart';
 import '../game/ramen_day.dart';
 
 class StallScreen extends StatefulWidget {
-  const StallScreen({super.key, required this.day, this.speed = 1});
+  const StallScreen({super.key, required this.game, this.speed = 1});
 
-  final RamenDay day;
+  final Campaign game;
   final double speed;
 
   @override
@@ -24,9 +25,13 @@ class _StallScreenState extends State<StallScreen>
   late final Ticker _ticker;
   Duration _last = Duration.zero;
   int? _pointer;
+
+  /// 불판의 차슈를 누른 곳. 그대로 떼면 뒤집고, 끌면 집는다.
+  Offset? _meatPress;
   double _scale = 1;
 
-  RamenDay get _day => widget.day;
+  Campaign get _game => widget.game;
+  RamenDay get _day => _game.day;
 
   @override
   void initState() {
@@ -36,8 +41,8 @@ class _StallScreenState extends State<StallScreen>
       final dt = (now - _last).inMicroseconds / 1e6;
       _last = now;
       // 창이 가려졌다 돌아와도 그동안의 시간은 흐르지 않는다.
-      _day.tick(math.min(dt, .1) * widget.speed);
-      if (_day.phase == Phase.over) _hand.held = Held.nothing;
+      _game.tick(math.min(dt, .1) * widget.speed);
+      if (_game.stage != Stage.day) _hand.held = Held.nothing;
       _frame.value++;
     })
       ..start();
@@ -56,11 +61,11 @@ class _StallScreenState extends State<StallScreen>
     if (_pointer != null) return;
     _pointer = e.pointer;
     final at = _hand.at = e.localPosition / _scale;
-    if (_day.phase != Phase.open) {
-      if (Stall.button.contains(at)) _day.start();
-      return;
-    }
-    if (Stall.noodles.contains(at)) {
+    if (_game.stage != Stage.day) return _menu(at);
+    final grill = _day.rules.chashu;
+    if (grill && Stall.grill.contains(at)) {
+      if (!_day.placeMeat()) _meatPress = at;
+    } else if (Stall.noodles(grill: grill).contains(at)) {
       _hand.held = Held.rawNoodles;
     } else if (Stall.bowl.contains(at)) {
       if (!_day.bowl.isEmpty) _hand.held = Held.bowl;
@@ -74,10 +79,39 @@ class _StallScreenState extends State<StallScreen>
     }
   }
 
+  void _menu(Offset at) {
+    final left = Stall.leftButton.contains(at);
+    final right = Stall.rightButton.contains(at);
+    switch (_game.stage) {
+      case Stage.title:
+        if (_game.canResume) {
+          if (left) _game.resume();
+          if (right) _game.newGame();
+        } else if (Stall.button.contains(at)) {
+          _game.newGame();
+        }
+      case Stage.night:
+        if (left) _game.pay();
+        if (right) _game.nextDay();
+        for (final g in Gear.values) {
+          if (Stall.shopRow(g.index).contains(at)) _game.buy(g);
+        }
+      case Stage.ending:
+        if (Stall.button.contains(at)) _game.toTitle();
+      case Stage.day:
+        break;
+    }
+  }
+
   void _move(PointerMoveEvent e) {
     if (e.pointer != _pointer) return;
     _hand.at = e.localPosition / _scale;
     _day.strainer?.moveTo(_hand.at.dy);
+    final press = _meatPress;
+    if (press != null && (_hand.at - press).distance > 5) {
+      _meatPress = null;
+      if (_day.liftMeat()) _hand.held = Held.meat;
+    }
   }
 
   void _up(PointerUpEvent e) {
@@ -85,7 +119,15 @@ class _StallScreenState extends State<StallScreen>
     final at = e.localPosition / _scale;
     switch (_hand.held) {
       case Held.nothing:
-        break;
+        if (_meatPress != null) _day.flipMeat();
+      case Held.meat:
+        if (Stall.bowl.contains(at)) {
+          _day.dropMeatInBowl();
+        } else if (Stall.trash.contains(at)) {
+          _day.tossMeat();
+        } else {
+          _day.putBackMeat();
+        }
       case Held.rawNoodles:
         final pot = _potAt(at);
         if (pot != null) _day.addNoodles(pot);
@@ -102,7 +144,7 @@ class _StallScreenState extends State<StallScreen>
           _day.tossBowl();
         } else {
           for (var i = 0; i < _day.seats.length; i++) {
-            if (Stall.seat(i).contains(at)) _day.serve(i);
+            if (Stall.seat(i, _day.seats.length).contains(at)) _day.serve(i);
           }
         }
     }
@@ -111,7 +153,9 @@ class _StallScreenState extends State<StallScreen>
 
   void _cancel(PointerCancelEvent e) {
     if (e.pointer != _pointer) return;
-    _day.putBack();
+    _day
+      ..putBack()
+      ..putBackMeat();
     _release();
   }
 
@@ -119,6 +163,7 @@ class _StallScreenState extends State<StallScreen>
     _day.pouring = false;
     _hand.held = Held.nothing;
     _pointer = null;
+    _meatPress = null;
   }
 
   int? _potAt(Offset at) {
@@ -150,7 +195,7 @@ class _StallScreenState extends State<StallScreen>
               child: CustomPaint(
                 key: const Key('stall'),
                 size: Size(Stall.width, Stall.height) * _scale,
-                painter: StallPainter(_day, _hand, _frame),
+                painter: StallPainter(_game, _hand, _frame),
               ),
             ),
           );
