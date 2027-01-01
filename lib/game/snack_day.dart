@@ -58,9 +58,9 @@ enum Food {
 
   /// 이 요리를 주문하는 보스.
   String get boss => switch (this) {
-    friedRice => '아기 화룡 화르르',
-    takoyaki => '먹보 냥대장',
-    okonomiyaki => '도깨비 쿵쾅이',
+    friedRice => '용냥이 화르르',
+    takoyaki => '천사냥이',
+    okonomiyaki => '도깨비냥',
   };
 
   const Food(

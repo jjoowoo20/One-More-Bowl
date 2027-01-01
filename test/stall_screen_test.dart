@@ -24,6 +24,7 @@ void main() {
 
       final pot = Stall.pot(pots - 1, pots).center;
       await tester.tapAt(at(Stall.titleMain.center));
+      await tester.tapAt(at(Stall.chapter(1).center));
       await wait(.5);
       final day = game.day;
       final order = day.seats[0]!.order;
@@ -76,6 +77,7 @@ void main() {
     }
 
     await tester.tapAt(at(Stall.titleMain.center));
+    await tester.tapAt(at(Stall.chapter(game.startDay).center));
     await wait(.1);
     await tester.tapAt(at(Stall.grill.center));
     await wait(4);
@@ -106,6 +108,7 @@ void main() {
         box.localToGlobal(p * (box.size.width / Stall.width));
 
     await tester.tapAt(at(Stall.titleMain.center));
+    await tester.tapAt(at(Stall.chapter(1).center));
     await tester.pump(const Duration(milliseconds: 50));
     expect(game.stage, Stage.day);
     await tester.dragFrom(
@@ -127,6 +130,7 @@ void main() {
     }
 
     await tap(Stall.titleMain);
+    await tap(Stall.chapter(1));
     expect(game.stage, Stage.day);
     await tap(Stall.home);
     expect(game.leaving, true);

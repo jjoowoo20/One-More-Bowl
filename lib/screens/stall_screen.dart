@@ -10,6 +10,7 @@ import '../art/fx.dart';
 import '../art/layout.dart';
 import '../art/portraits.dart';
 import '../art/stall_painter.dart';
+import '../game/balance.dart';
 import '../game/campaign.dart';
 import '../game/ramen_day.dart';
 import '../game/snack_day.dart';
@@ -90,7 +91,11 @@ class _StallScreenState extends State<StallScreen>
     if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.escape) {
       return false;
     }
-    _game.leaving ? _game.stay() : _game.askLeave();
+    if (_game.stage == Stage.chapters || _game.stage == Stage.challengeMenu) {
+      _game.toTitle();
+    } else {
+      _game.leaving ? _game.stay() : _game.askLeave();
+    }
     return true;
   }
 
@@ -249,13 +254,13 @@ class _StallScreenState extends State<StallScreen>
     final right = Stall.rightButton.contains(at);
     switch (_game.stage) {
       case Stage.title:
-        if (_game.canResume) {
-          if (Stall.titleMain.contains(at)) _game.resume();
-          if (Stall.titleSub.contains(at)) _game.newGame();
-        } else if (Stall.titleMain.contains(at)) {
-          _game.newGame();
-        }
+        if (Stall.titleMain.contains(at)) return _game.openChapters();
         if (Stall.titleChallenge.contains(at)) _game.openChallenge();
+      case Stage.chapters:
+        if (Stall.menuBack.contains(at)) return _game.toTitle();
+        for (var n = 1; n <= Balance.lastDay; n++) {
+          if (Stall.chapter(n).contains(at)) return _game.startChapter(n);
+        }
       case Stage.night:
         if (Stall.nextButton.contains(at)) _game.nextDay();
         for (final (i, g) in _game.offers.indexed) {
@@ -267,7 +272,7 @@ class _StallScreenState extends State<StallScreen>
       case Stage.ending:
         if (Stall.button.contains(at)) _game.toTitle();
       case Stage.challengeMenu:
-        if (Stall.nextButton.contains(at)) _game.toTitle();
+        if (Stall.menuBack.contains(at)) return _game.toTitle();
         for (final food in Food.values) {
           if (Stall.foodCard(food.index).contains(at)) _game.startFight(food);
         }

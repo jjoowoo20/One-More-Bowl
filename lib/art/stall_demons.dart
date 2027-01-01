@@ -1405,27 +1405,41 @@ extension _Demons on StallPainter {
   /// 받은 그림을 그대로 찍는다. 잘라낼 때 말풍선 꼬리가 있던 자리를
   /// 가운데에 맞추면 게임의 말풍선 꼬리가 그 자리를 덮는다.
   void _portrait(_Cast k, ui.Image image, {required bool angry}) {
-    const top = 46.4, bottom = 110.6;
+    const top = 46.4, bottom = 112.0;
     final scale = (bottom - top) / image.height;
-    final left = -_tailAt[k.portrait]! * scale;
-    _c.drawImageRect(
+    _photo(
       image,
-      Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
-      Rect.fromLTWH(left, top, image.width * scale, bottom - top),
-      Paint()..filterQuality = FilterQuality.medium,
+      Rect.fromLTWH(
+        -_tailAt[k.portrait]! * scale,
+        top,
+        image.width * scale,
+        bottom - top,
+      ),
     );
     if (angry) _marks(k, angry: true);
   }
 
+  /// 받은 그림을 원본에서 바로 찍는다. 한 번 더 구우면 흐려진다.
+  void _photo(ui.Image image, Rect to) => _c.drawImageRect(
+    image,
+    Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
+    to,
+    Paint()
+      ..filterQuality = to.width * StallPainter._dots > image.width
+          ? FilterQuality.high
+          : FilterQuality.medium,
+  );
+
   /// 그림 왼쪽 끝에서 말풍선 꼬리까지의 픽셀 수.
   static const _tailAt = {
-    'valkyrie': 184.0,
-    'cupid': 173.0,
-    'archangel': 163.0,
-    'knight': 155.0,
-    'saint': 151.0,
-    'bishop': 168.0,
-    'guardian': 175.0,
+    'dreamer': 223.0,
+    'starlet': 184.0,
+    'prayer': 169.0,
+    'grumpy': 148.0,
+    'knight': 200.0,
+    'sleeper': 174.0,
+    'reader': 156.0,
+    'sunny': 166.0,
   };
 
   /// 손님 한 명을 통째로 그린다. 먹을 때는 그릇을 드니 포즈를 푼다.
@@ -1506,118 +1520,7 @@ extension _Demons on StallPainter {
     }
   }
 
-  // ---- 보스와 같이 쓰는 것
-
   /// 위에서 아래로 물드는 색.
   Paint _dye(Color root, Color tip, double from, double to) => Paint()
     ..shader = ui.Gradient.linear(Offset(0, from), Offset(0, to), [root, tip]);
-
-  /// 눈동자가 꽉 찬 동그란 눈. 원점이 눈 한가운데다.
-  void _softEye(
-    int s, {
-    required Color iris,
-    required Color glow,
-    required Color skin,
-    bool slit = false,
-    double size = 1,
-    double tilt = 0,
-    double lid = 0,
-    bool closed = false,
-    bool sad = false,
-  }) {
-    const lash = Color(0xFF54342F);
-    _c.save();
-    _c.scale(s.toDouble(), 1);
-    _c.rotate(tilt);
-    if (closed) {
-      final up = sad ? -1.0 : 1.0;
-      _c.drawPath(
-        Path()
-          ..moveTo(-3.3, .9 * up)
-          ..quadraticBezierTo(0, -2.9 * up, 3.5, 1.1 * up),
-        _line(lash, 1.25),
-      );
-      if (!sad) {
-        _c.drawLine(
-          const Offset(3.3, .9),
-          const Offset(4.4, 1),
-          _line(lash, .8),
-        );
-      }
-      _c.restore();
-      return;
-    }
-    final h = 3.75 * size;
-    const w = 3.35;
-    final eye = Path()
-      ..moveTo(-w, .4)
-      ..cubicTo(-w, -h * 1.18, w, -h * 1.22, w, .2)
-      ..cubicTo(w, h * .86, 1.9, h, 0, h)
-      ..cubicTo(-1.9, h, -w, h * .86, -w, .4)
-      ..close();
-    _c.drawPath(eye, _fill(const Color(0xFFFFFBF6)));
-    _c.save();
-    _c.clipPath(eye);
-    final ball = Rect.fromCenter(
-      center: const Offset(.1, .1),
-      width: 6.1,
-      height: h * 2.1,
-    );
-    _c.drawOval(
-      ball,
-      _shade(ball, [
-        _People._deep(iris, .12),
-        Color.lerp(iris, glow, .6)!,
-        glow,
-      ]),
-    );
-    _c.drawOval(ball, _line(_People._deep(iris, .3).withValues(alpha: .8), .5));
-    final pupil = _fill(_People._deep(iris, .58));
-    if (slit) {
-      _oval(.1, .1, .8, h * .5, pupil);
-    } else {
-      _oval(.1, 0, 1.45, h * .42, pupil);
-    }
-    // 아래쪽에 고인 밝은 빛과 위쪽의 옅은 그늘
-    _oval(.1, h * .7, 2, h * .2, _fill(const Color(0x77FFFFFF)));
-    _c.drawRect(
-      Rect.fromLTRB(-5, -7, 5, -h * .58 + lid),
-      _fill(const Color(0x33553040)),
-    );
-    if (lid > 0) {
-      _c.drawRect(Rect.fromLTRB(-5, -7, 5, -h + lid), _fill(skin));
-    }
-    _c.restore();
-    final top = -h + lid;
-    _c.drawCircle(
-      Offset(.1 - 1.25 * s, math.max(-h * .38, top + 1.3)),
-      1.15,
-      _fill(const Color(0xFFFFFFFF)),
-    );
-    _c.drawCircle(
-      Offset(.1 + 1.2 * s, h * .42),
-      .55,
-      _fill(const Color(0xCCFFFFFF)),
-    );
-    if (lid > 1.2) {
-      // 반쯤 감은 눈꺼풀
-      _c.drawPath(
-        Path()
-          ..moveTo(-3.7, top + .5)
-          ..quadraticBezierTo(0, top - .5, 4, top + .2),
-        _line(lash, 1),
-      );
-    } else {
-      _c.drawPath(
-        Path()
-          ..moveTo(-3.5, .3)
-          ..cubicTo(-3.4, -h * 1.16 + lid, 3.2, -h * 1.24 + lid, 3.6, -.2)
-          ..lineTo(4.2, -.9)
-          ..cubicTo(3.5, -h * 1.62 + lid, -3.3, -h * 1.5 + lid, -3.5, .3)
-          ..close(),
-        _fill(lash),
-      );
-    }
-    _c.restore();
-  }
 }

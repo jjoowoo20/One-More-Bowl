@@ -147,8 +147,7 @@ class _Cast {
       tilt: -0.07,
       tail: 1,
     ),
-    // 전장의 천사 단비: 뿔 달린 천사, 창
-    _Cast.portrait('valkyrie', mouth: 3),
+    _Cast.portrait('dreamer', mouth: 4.7),
     // 장난꾸러기 로제: 양갈래를 흔들며 기지개를 켠다
     _Cast(
       hair: Color(0xFFF57F9F),
@@ -169,8 +168,7 @@ class _Cast {
       tail: 1,
       size: 0.97,
     ),
-    // 사랑의 천사 콩이: 만두 머리, 윙크, 하트 지팡이
-    _Cast.portrait('cupid', mouth: 4),
+    _Cast.portrait('starlet', mouth: 3.4),
     // 지옥 아가씨 흑단: 리본과 잔
     _Cast(
       hair: _night,
@@ -190,8 +188,7 @@ class _Cast {
       tilt: -0.07,
       tail: -1,
     ),
-    // 대천사 새벽: 두 손을 모은다
-    _Cast.portrait('archangel', mouth: 5),
+    _Cast.portrait('prayer', mouth: 1),
     // 타락 천사 하양: 분홍 고리와 검은 깃
     _Cast(
       hair: Color(0xFFD9C8F2),
@@ -210,8 +207,7 @@ class _Cast {
       slant: 0.3,
       tilt: 0.05,
     ),
-    // 기사 천사 여명: 깃 장식과 검
-    _Cast.portrait('knight', mouth: 5),
+    _Cast.portrait('grumpy', mouth: 11.8),
     // 주교 묵상: 높은 모자와 책
     _Cast(
       hair: Color(0xFF2F7C80),
@@ -228,8 +224,7 @@ class _Cast {
       lid: 0.4,
       slant: -0.9,
     ),
-    // 성녀 포근: 졸면서 볼을 괸다
-    _Cast.portrait('saint', mouth: 4),
+    _Cast.portrait('knight', mouth: 5),
     // 서큐버스 라즈: 옆으로 묶은 머리 끝이 분홍빛
     _Cast(
       hair: Color(0xFF4A2C5E),
@@ -250,8 +245,7 @@ class _Cast {
       tilt: -0.07,
       tail: 1,
     ),
-    // 수녀 천사 은결: 베일과 책
-    _Cast.portrait('bishop', mouth: 6),
+    _Cast.portrait('sleeper', mouth: 9.3),
     // 마녀 자두: 별 머리핀
     _Cast(
       hair: Color(0xFFA0335C),
@@ -269,8 +263,7 @@ class _Cast {
       tilt: -0.05,
       tail: 1,
     ),
-    // 수호자 석류: 레이스 머리띠, 뿔
-    _Cast.portrait('guardian', mouth: 0),
+    _Cast.portrait('reader', mouth: 12.5),
     // 나른이: 스웨터에 라멘 머그컵
     _Cast(
       hair: Color(0xFF9CCBEA),
@@ -324,6 +317,7 @@ class _Cast {
       lid: 0.2,
       slant: -0.9,
     ),
+    _Cast.portrait('sunny', mouth: 9.8),
   ];
 
   /// 진상. 넘긴 머리에 색안경을 걸쳤다.

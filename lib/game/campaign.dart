@@ -10,6 +10,7 @@ import 'snack_day.dart';
 
 enum Stage {
   title,
+  chapters,
   day,
   night,
   failed,
@@ -24,6 +25,9 @@ abstract interface class SaveSlot {
   Future<String?> read();
   Future<void> write(String data);
 }
+
+/// 어느 챕터를 시작할 때 가지고 있던 돈과 장비.
+typedef Start = ({int money, Map<Gear, int> gear});
 
 /// 스토리 20챕터의 돈과 장비, 그리고 보스전 기록.
 class Campaign {
@@ -55,6 +59,10 @@ class Campaign {
   BossFight? fight;
   final Map<Food, int> cleared = {};
 
+  /// 열린 챕터 가운데 가장 뒤와, 챕터마다 시작할 때의 모습.
+  int best = 1;
+  final Map<int, Start> starts = {};
+
   bool canResume = false;
   bool _night = false;
 
@@ -78,6 +86,53 @@ class Campaign {
     random: _random,
   );
 
+  // ---- 챕터 고르기
+
+  void openChapters() => stage = Stage.chapters;
+
+  /// 하던 곳. 밤 상점까지 왔으면 다음 챕터다.
+  int? get current => canResume ? (_night ? number + 1 : number) : null;
+  bool unlocked(int n) => n <= max(best, startDay);
+
+  void startChapter(int n) {
+    if (!unlocked(n)) return;
+    if (n == current) return resume();
+    final from = starts[n] ?? _guess(n);
+    number = n;
+    money = from.money;
+    gear
+      ..clear()
+      ..addAll(from.gear);
+    offers = [];
+    bought.clear();
+    _night = false;
+    _fresh = true;
+    day = _makeDay();
+    stage = Stage.day;
+  }
+
+  /// 기록이 없는 옛 저장이면, 그때쯤 갖췄을 만큼만 돌려준다.
+  Start _guess(int n) => (
+    money: 0,
+    gear: {
+      for (final MapEntry(:key, :value) in gear.entries)
+        if (key.unlock < n) key: min(value, n - key.unlock),
+    },
+  );
+
+  static int _worth(Start s) => s.gear.entries.fold(
+    s.money,
+    (sum, e) => sum + e.key.costs.take(e.value).fold(0, (a, b) => a + b),
+  );
+
+  /// [n]챕터의 시작을 적어 둔다. 다시 해서 더 가난해졌으면 예전 것을 남긴다.
+  void _mark(int n) {
+    best = max(best, n);
+    final now = (money: money, gear: Map.of(gear));
+    final old = starts[n];
+    if (old == null || _worth(now) >= _worth(old)) starts[n] = now;
+  }
+
   Future<void> load() async {
     try {
       final data = await slot?.read();
@@ -88,23 +143,36 @@ class Campaign {
         final food = Food.values.asNameMap()[key];
         if (food != null) cleared[food] = value as int;
       }
+      final names = Gear.values.asNameMap();
+      Map<Gear, int> levels(Object? saved) => {
+        for (final MapEntry(:key, :value) in (saved as Map).entries)
+          ?names[key]: (value as int).clamp(0, names[key]?.max ?? 0),
+      };
+      final chapters = m['chapters'] as Map<String, dynamic>?;
+      if (chapters != null) {
+        best = (chapters['best'] as int).clamp(1, Balance.lastDay);
+        for (final MapEntry(:key, :value)
+            in (chapters['starts'] as Map).entries) {
+          starts[int.parse(key as String)] = (
+            money: value['money'] as int,
+            gear: levels(value['gear']),
+          );
+        }
+      }
       final story = m['story'] as Map<String, dynamic>?;
       if (story == null) return;
-      final names = Gear.values.asNameMap();
       List<Gear> gears(String key) => [
         for (final name in story[key] as List) ?names[name],
       ];
       number = (story['number'] as int).clamp(1, Balance.lastDay);
       money = story['money'] as int;
       _night = story['night'] as bool;
-      for (final MapEntry(:key, :value) in (story['gear'] as Map).entries) {
-        final g = names[key];
-        if (g != null) gear[g] = (value as int).clamp(0, g.max);
-      }
+      gear.addAll(levels(story['gear']));
       offers = gears('offers');
       bought.addAll(gears('bought'));
       day = _makeDay();
       canResume = true;
+      best = max(best, current!);
     } catch (e) {
       debugPrint('저장을 읽지 못해 처음부터 시작합니다: $e');
       _clear();
@@ -114,6 +182,16 @@ class Campaign {
   Future<void> _write({required bool story}) async {
     final data = jsonEncode({
       'bosses': {for (final e in cleared.entries) e.key.name: e.value},
+      'chapters': {
+        'best': best,
+        'starts': {
+          for (final MapEntry(:key, :value) in starts.entries)
+            '$key': {
+              'money': value.money,
+              'gear': {for (final e in value.gear.entries) e.key.name: e.value},
+            },
+        },
+      },
       'story': story
           ? {
               'number': number,
@@ -193,6 +271,7 @@ class Campaign {
       offers = _pickOffers();
       bought.clear();
       stage = Stage.night;
+      _mark(number + 1);
       _save();
     }
   }
@@ -231,6 +310,7 @@ class Campaign {
 
   void nextDay() {
     number++;
+    _mark(number);
     _night = false;
     day = _makeDay();
     stage = Stage.day;

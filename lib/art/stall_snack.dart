@@ -416,10 +416,7 @@ extension _Snack on StallPainter {
     }
     _snackInfo(d);
 
-    const r = Rect.fromLTWH(62, 101.5, 196, 12);
-    _round(r, 6, _fill(const Color(0xF01A1320)));
-    _round(r.deflate(.5), 5.5, _line(const Color(0x88FFD27A), .6));
-    _text(s.hint, 160, 102.6, size: 8, align: .5);
+    _hintBar(s.hint);
 
     if (hand.carrying) {
       if (s.eating <= 0) _target(Stall.boss);
@@ -1030,22 +1027,5 @@ extension _Snack on StallPainter {
         _pancake(d, .88);
     }
     _c.restore();
-  }
-
-  /// 메뉴와 먹는 장면에 쓰는 다 된 접시.
-  static Dish _finished(Food food, [SnackOrder? order]) {
-    final d = Dish(food)
-      ..batter = Dish.batterLine
-      ..poured = true
-      ..tossed = Dish.tossesNeeded
-      ..added.addAll(
-        order?.items ?? {...food.always, food.mains.first, ...food.extras},
-      );
-    for (final p in d.pieces) {
-      p
-        ..sides.setAll(0, [4, 4])
-        ..down = 1;
-    }
-    return d;
   }
 }

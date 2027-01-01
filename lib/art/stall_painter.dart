@@ -368,6 +368,8 @@ class StallPainter extends CustomPainter {
     switch (game.stage) {
       case Stage.title:
         _title();
+      case Stage.chapters:
+        _chapters();
       case Stage.day || Stage.challenge:
         break;
       case Stage.night:
@@ -1579,22 +1581,122 @@ class StallPainter extends CustomPainter {
     _heroBowl(246, 104);
     _logo();
     _text('천사도 악마도 배고픈 밤', 28, 99.5, size: 9, color: _gold);
-    if (game.canResume) {
-      _text(
-        '챕터 ${game.number} · ${Chapter.of(game.number).title}',
-        28,
-        112,
-        size: 8.5,
-        color: _muted,
-      );
-      _button(Stall.titleMain, '이어하기');
-      _button(Stall.titleSub, '처음부터');
-    } else {
-      _text('스토리 20챕터', 28, 112, size: 8.5, color: _muted);
-      _button(Stall.titleMain, '스토리 시작');
-    }
+    final now = game.current;
+    _text(
+      now == null ? '스토리 20챕터' : '챕터 $now · ${Chapter.of(now).title}',
+      28,
+      112,
+      size: 8.5,
+      color: _muted,
+    );
+    _button(Stall.titleMain, '스토리 모드');
     _button(Stall.titleChallenge, '보스전 도전', purple: true);
     _embers();
+  }
+
+  void _chapters() {
+    _dim(.95, .9);
+    _text('몇 챕터를 할까?', 14, 2, size: 14);
+    final now = game.current;
+    var shown = now ?? math.min(game.best, Balance.lastDay);
+    for (var n = 1; n <= Balance.lastDay; n++) {
+      final r = Stall.chapter(n), open = game.unlocked(n);
+      final over = open && hand.mouse && r.contains(hand.at);
+      if (over) shown = n;
+      final done = open && n < game.best;
+      final top = n == now || now == null && n == game.best;
+      _round(r.shift(const Offset(0, 1.6)), 5, _fill(const Color(0x88000000)));
+      _round(
+        r,
+        5,
+        open
+            ? _shade(
+                r,
+                top
+                    ? const [Color(0xFFF2784E), Color(0xFFC23A2A)]
+                    : over
+                    ? const [Color(0xFF8468B8), Color(0xFF4E3880)]
+                    : const [Color(0xFF64508E), Color(0xFF382858)],
+              )
+            : _fill(const Color(0xCC241C30)),
+      );
+      _round(
+        r.deflate(.6),
+        4.5,
+        _line(
+          top || over
+              ? const Color(0xFFFFE08A)
+              : open
+              ? const Color(0x66FFE3B0)
+              : const Color(0x22FFFFFF),
+          top || over ? 1.2 : .7,
+        ),
+      );
+      _text(
+        '$n',
+        r.left + 7,
+        r.top + 2.2,
+        size: 13,
+        color: open ? _paper : const Color(0xFF6A5E74),
+      );
+      _text(
+        n == now
+            ? '이어하기'
+            : open
+            ? '할당 ${won(Balance.quotas[n - 1])}'
+            : '잠김',
+        r.left + 7,
+        r.top + 18,
+        size: 6.2,
+        color: n == now
+            ? const Color(0xFFFFE8B0)
+            : open
+            ? const Color(0xFFCDBFE0)
+            : const Color(0xFF6A5E74),
+      );
+      final at = Offset(r.right - 9, r.top + 9);
+      if (done) {
+        _c.drawCircle(at, 4.6, _fill(_greenText));
+        _c.drawPath(
+          Path()
+            ..moveTo(at.dx - 2, at.dy)
+            ..lineTo(at.dx - .5, at.dy + 1.8)
+            ..lineTo(at.dx + 2.3, at.dy - 1.8),
+          _line(_paper, 1.3),
+        );
+      } else if (!open) {
+        const gray = Color(0xFF6A5E74);
+        _c.drawArc(
+          Rect.fromCenter(center: at, width: 5, height: 7),
+          math.pi,
+          math.pi,
+          false,
+          _line(gray, 1.2),
+        );
+        _round(
+          Rect.fromCenter(center: at + const Offset(0, 2), width: 8, height: 6),
+          1.4,
+          _fill(gray),
+        );
+      }
+    }
+    _text(
+      '$shown. ${Chapter.of(shown).title}',
+      306,
+      6,
+      size: 9,
+      color: _gold,
+      align: 1,
+    );
+    _text(
+      Chapter.of(shown).line,
+      306,
+      18,
+      size: 7.4,
+      color: const Color(0xFFE8C9A8),
+      align: 1,
+    );
+    _button(Stall.menuBack, '돌아가기');
   }
 
   void _night() {

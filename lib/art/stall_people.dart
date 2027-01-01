@@ -108,14 +108,11 @@ extension _People on StallPainter {
     _c.restore();
   }
 
-  static Object _partKey(Customer c, _Look look) {
-    final name = _Cast.of(c).portrait;
-    return name == null
-        ? (look, _Cast.of(c), c.kind == Kind.student)
-        : (name, look == _Look.angry);
-  }
+  static Object _partKey(Customer c, _Look look) =>
+      (look, _Cast.of(c), c.kind == Kind.student);
 
   static bool _baked(Customer c, _Look look) =>
+      _Cast.of(c).portrait != null ||
       StallPainter._baked.containsKey(_partKey(c, look));
 
   /// 손님을 한 표정으로 찍는다. 이번 프레임에 못 구우면 false.
@@ -124,15 +121,12 @@ extension _People on StallPainter {
     if (name != null) {
       final image = Portraits.images[name];
       if (image == null) return false;
-      // 그림은 표정이 하나라 두 장이면 된다.
-      final angry = look == _Look.angry;
-      return _spriteSoon(
-        (name, angry),
-        const Rect.fromLTRB(-46, 38, 46, 118),
-        () => _portrait(k, image, angry: angry),
-        at: at,
-        show: show,
-      );
+      if (!show) return true;
+      _c.save();
+      _c.translate(at.dx, at.dy);
+      _portrait(k, image, angry: look == _Look.angry);
+      _c.restore();
+      return true;
     }
     return _spriteSoon(
       _partKey(c, look),

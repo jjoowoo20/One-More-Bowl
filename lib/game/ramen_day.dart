@@ -262,7 +262,7 @@ class Customer {
   final int look;
 
   /// 얼굴의 가짓수. 그림 쪽 명단과 같아야 한다.
-  static const looks = 17;
+  static const looks = 18;
   double waited = 0;
   double ate = 0;
   Receipt? receipt;

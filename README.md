@@ -13,6 +13,7 @@
 - **스토리 모드:** 20챕터. 날마다 오르는 할당을 2분 안에 벌고, 밤마다 장비를 한 단계씩 올립니다.
 - **도전 모드:** 보스전. 보스가 주문한 볶음밥, 타코야끼, 오코노미야키를 레시피대로 만들어 먹여 HP를 0으로 만듭니다.
 
+스토리 모드를 누르면 챕터를 고릅니다. 한 번 연 챕터는 그때의 돈과 장비로 다시 할 수 있습니다.
 챕터가 끝날 때마다 저장되고, 이긴 보스 레벨도 남습니다.
 게임 중에는 위쪽 집 모양 버튼이나 Esc로 메인 화면에 돌아갈 수 있습니다.
 
@@ -90,7 +91,7 @@ flutter test
 | `lib/art/` | 화면 배치와 그림 |
 | `lib/art/stall_cast.dart` | 악마 손님들의 명단 (머리색, 뿔, 포즈, 표정) |
 | `lib/art/stall_demons.dart` | 악마 손님 그리기 |
-| `lib/art/portraits.dart`, `assets/customers/` | 그림 파일로 된 천사 손님 |
+| `lib/art/portraits.dart`, `assets/customers/` | 그림 파일로 된 천사 손님과 보스 |
 | `lib/screens/` | 마우스와 터치 조작 |
 | `tool/make_sounds.py` | 효과음 합성 |
 | `assets/sounds/irasshai.wav` | 직접 녹음한 "이랏샤이마세" |

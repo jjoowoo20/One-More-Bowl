@@ -181,4 +181,53 @@ void main() {
     await g.load();
     expect((g.canResume, g.number, g.gear.length), (false, 1, 0));
   });
+
+  test('깬 챕터는 다시 고를 수 있고, 잠긴 챕터는 못 고른다', () async {
+    final slot = MemorySlot();
+    final g = Campaign(slot: slot, random: Random(1))..newGame();
+    finishDay(g, first);
+    g.money = 50000;
+    g.buy(Gear.pot);
+    g.nextDay();
+    final money = g.money;
+    finishDay(g, Balance.quotas[1]);
+    g.nextDay();
+    expect((g.best, g.current), (3, 3));
+
+    g.toTitle();
+    g.openChapters();
+    g.startChapter(4);
+    expect(g.stage, Stage.chapters);
+
+    // 2챕터는 그때 가졌던 돈과 장비로 다시 시작한다.
+    g.startChapter(2);
+    expect((g.stage, g.number, g.money), (Stage.day, 2, money));
+    expect(g.gear, {Gear.pot: 1});
+
+    // 그만두면 하던 곳은 그대로다.
+    g.toTitle();
+    await pumpEventQueue();
+    expect((g.best, g.current), (3, 3));
+    g.startChapter(3);
+    expect((g.stage, g.number), (Stage.day, 3));
+
+    final again = Campaign(slot: slot);
+    await again.load();
+    expect((again.best, again.current), (3, 3));
+    again.startChapter(1);
+    expect((again.number, again.money, again.gear.length), (1, 0, 0));
+  });
+
+  test('챕터 기록이 없던 옛 저장도 이어진다', () async {
+    final g = Campaign(
+      slot: MemorySlot()
+        ..data =
+            '{"bosses":{},"story":{"number":7,"money":500,"night":false,'
+            '"gear":{"pot":2},"offers":[],"bought":[]}}',
+    );
+    await g.load();
+    expect((g.best, g.current, g.unlocked(8)), (7, 7, false));
+    g.startChapter(1);
+    expect((g.number, g.money, g.gear.length), (1, 0, 0));
+  });
 }

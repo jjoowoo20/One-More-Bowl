@@ -4,8 +4,6 @@ enum _Mood { calm, angry, chew, gulp, bliss }
 
 /// 보스 세 마리. 발밑 가운데가 원점이고 위로 여든 칸쯤 된다.
 extension _Boss on StallPainter {
-  static const _area = Rect.fromLTRB(-68, -94, 68, 6);
-
   _Mood _moodOf(BossFight f) {
     if (f.won) return _Mood.bliss;
     if (f.eating > 0 && f.lastDamage > 0) {
@@ -41,28 +39,38 @@ extension _Boss on StallPainter {
         Color.fromRGBO(255, 60, 30, .32 + .14 * math.sin(fx.t * 9)),
       );
     }
-    _sheet(
-      ('boss', f.food, mood),
-      _area,
-      [() => _bossRaw(f.food, mood)],
-      0,
-      finest: 6,
-    );
-    if (f.food == Food.friedRice) {
-      // 꼬리 끝의 불꽃
-      for (var i = 0; i < 3; i++) {
-        final h = 9 + math.sin(fx.t * 12 + i * 2) * 3;
-        _c.drawPath(
-          Path()
-            ..moveTo(54 + i * 3.0 - 5, -40)
-            ..quadraticBezierTo(53 + i * 3.0, -42 - h, 56 + i * 3.0, -43 - h)
-            ..quadraticBezierTo(59 + i * 3.0, -41, 58 + i * 3.0, -39)
-            ..close(),
-          _fill(i == 1 ? _gold : const Color(0xFFFF8A3A)),
-        );
-      }
+    final image = Portraits.images[_fileOf(f.food)];
+    if (image != null) {
+      // 상에 엎드린 높이를 조리대 모서리에 맞춘다.
+      final rest = switch (f.food) {
+        Food.friedRice => 388.0,
+        Food.takoyaki => 367.0,
+        Food.okonomiyaki => 370.0,
+      };
+      const k = .25;
+      final bite = switch (mood) {
+        _Mood.chew => .018,
+        _Mood.gulp => -.018,
+        _ => 0.0,
+      };
+      _c.save();
+      _c.scale(1 + bite, 1 - bite);
+      _photo(
+        image,
+        Rect.fromLTWH(
+          -image.width * k / 2,
+          -rest * k,
+          image.width * k,
+          image.height * k,
+        ),
+      );
+      _c.restore();
     }
-    if (f.won) {
+    if (mood == _Mood.angry) _vein(const Offset(40, -72));
+    if (mood == _Mood.chew || mood == _Mood.gulp) {
+      _text('냠냠', 46, -78, size: 12, color: _gold, align: .5);
+    }
+    if (mood == _Mood.bliss) {
       for (var i = 0; i < 6; i++) {
         final k = (fx.t * .5 + i / 6) % 1;
         _heart(
@@ -73,6 +81,35 @@ extension _Boss on StallPainter {
       }
     }
     _c.restore();
+  }
+
+  static String _fileOf(Food food) => switch (food) {
+    Food.friedRice => 'boss_dragon',
+    Food.takoyaki => 'boss_angelcat',
+    Food.okonomiyaki => 'boss_oni',
+  };
+
+  /// 화났을 때의 힘줄 표시.
+  void _vein(Offset at) {
+    final k = 1 + .12 * math.sin(fx.t * 12);
+    for (final (w, color) in const [
+      (4.6, Color(0xFFFFFFFF)),
+      (2.4, Color(0xFFE0303A)),
+    ]) {
+      for (var i = 0; i < 4; i++) {
+        _c.save();
+        _c.translate(at.dx, at.dy);
+        _c.scale(k);
+        _c.rotate(i * math.pi / 2);
+        _c.drawPath(
+          Path()
+            ..moveTo(1.8, -7)
+            ..quadraticBezierTo(2, -2, 7, -1.8),
+          _line(color, w),
+        );
+        _c.restore();
+      }
+    }
   }
 
   void _bossReach(BossFight f) {
@@ -107,474 +144,10 @@ extension _Boss on StallPainter {
   }
 
   static Color _skinOf(Food food) => switch (food) {
-    Food.friedRice => const Color(0xFFEE6A45),
-    Food.takoyaki => const Color(0xFFFFF3E0),
-    Food.okonomiyaki => const Color(0xFF6C9BE0),
+    Food.friedRice => const Color(0xFFFFE9E6),
+    Food.takoyaki => const Color(0xFFFFF6F0),
+    Food.okonomiyaki => const Color(0xFF6A70D0),
   };
-
-  void _bossRaw(Food food, _Mood mood) {
-    switch (food) {
-      case Food.friedRice:
-        _dragon(mood);
-      case Food.takoyaki:
-        _fatCat(mood);
-      case Food.okonomiyaki:
-        _oni(mood);
-    }
-  }
-
-  Path _egg(double x, double y, double rx, double ry) => Path()
-    ..addOval(
-      Rect.fromCenter(center: Offset(x, y), width: rx * 2, height: ry * 2),
-    );
-
-  /// 흰 스티커 테두리와 만화 선을 두른 덩어리들.
-  void _sticker(List<Path> parts) {
-    for (final p in parts) {
-      _c.drawPath(p, _line(const Color(0xFFFFFFFF), 5.4));
-    }
-  }
-
-  void _part(Path p, Color color) {
-    _solid(p, color, dark: .26);
-    _c.drawPath(
-      p,
-      _line(
-        Color.lerp(_People._deep(color, .45), const Color(0xFF5E3A36), .5)!,
-        1.2,
-      ),
-    );
-  }
-
-  void _bossEyes(
-    double y,
-    double dx,
-    double k,
-    (Color, Color) iris,
-    _Mood mood,
-    Color skin,
-  ) {
-    for (final s in [-1, 1]) {
-      _c.save();
-      _c.translate(s * dx, y);
-      _c.scale(k);
-      _softEye(
-        s,
-        iris: iris.$1,
-        glow: iris.$2,
-        skin: skin,
-        slit: true,
-        lid: mood == _Mood.angry ? 2.1 : 0,
-        closed: mood == _Mood.bliss || mood == _Mood.gulp,
-      );
-      _c.restore();
-      if (mood == _Mood.angry) {
-        _c.drawLine(
-          Offset(s * (dx - 5), y - 8.5),
-          Offset(s * (dx + 5), y - 11),
-          _line(const Color(0xFF54342F), 1.9),
-        );
-      }
-    }
-  }
-
-  void _bossMouth(double y, double w, _Mood mood) {
-    const inside = Color(0xFFD0606C), lip = Color(0xFF6E3A3A);
-    void fang(double x, double top, double h) {
-      final p = Path()
-        ..moveTo(x - 2.2, top)
-        ..lineTo(x + 2.2, top)
-        ..lineTo(x, top + h)
-        ..close();
-      _c.drawPath(p, _fill(const Color(0xFFFFFFFF)));
-      _c.drawPath(p, _line(lip, .6));
-    }
-
-    switch (mood) {
-      case _Mood.calm:
-        _c.drawPath(
-          Path()
-            ..moveTo(-w * .5, y)
-            ..quadraticBezierTo(-w * .25, y + 4, 0, y + .8)
-            ..quadraticBezierTo(w * .25, y + 4, w * .5, y),
-          _line(lip, 1.6),
-        );
-        fang(w * .28, y + 1.8, 3.6);
-      case _Mood.angry:
-        final p = Path()
-          ..moveTo(-w * .7, y + 5)
-          ..quadraticBezierTo(0, y - 8, w * .7, y + 5)
-          ..quadraticBezierTo(0, y + 11, -w * .7, y + 5)
-          ..close();
-        _c.drawPath(p, _fill(inside));
-        _c.drawPath(p, _line(lip, 1.4));
-        for (final x in [-.38, .38]) {
-          fang(w * x, y - .2, 5.4);
-        }
-      case _Mood.chew:
-        _oval(0, y + 2, w * .3, 4.6, _fill(inside));
-        _oval(0, y + 2, w * .3, 4.6, _line(lip, 1.3));
-      case _Mood.gulp:
-        _c.drawPath(
-          Path()
-            ..moveTo(-w * .35, y + 2)
-            ..quadraticBezierTo(-w * .17, y - 1, 0, y + 2)
-            ..quadraticBezierTo(w * .17, y + 5, w * .35, y + 2),
-          _line(lip, 1.6),
-        );
-      case _Mood.bliss:
-        final p = Path()
-          ..moveTo(-w * .6, y - 1)
-          ..quadraticBezierTo(0, y + 2.5, w * .6, y - 1)
-          ..quadraticBezierTo(w * .45, y + 13, 0, y + 13)
-          ..quadraticBezierTo(-w * .45, y + 13, -w * .6, y - 1)
-          ..close();
-        _c.drawPath(p, _fill(inside));
-        _c.save();
-        _c.clipPath(p);
-        _oval(0, y + 13, w * .36, 6, _fill(const Color(0xFFFF8F96)));
-        _c.restore();
-        _c.drawPath(p, _line(lip, 1.4));
-        fang(-w * .36, y, 3.8);
-        fang(w * .36, y, 3.8);
-    }
-  }
-
-  void _blush(double y, double dx, double r) {
-    for (final s in [-1, 1]) {
-      _glow(Offset(s * dx, y), r, const Color(0xB3FF7A86));
-      for (final d in [-2.4, .0, 2.4]) {
-        _c.drawLine(
-          Offset(s * dx + d + .8, y - 1.6),
-          Offset(s * dx + d - .6, y + 1.6),
-          _line(const Color(0x99E0505E), .9),
-        );
-      }
-    }
-  }
-
-  // ---- 아기 화룡
-
-  void _dragon(_Mood mood) {
-    const red = Color(0xFFEE6A45), cream = Color(0xFFFFE6B4);
-    const wing = Color(0xFFC2413A);
-    final wings = [
-      for (final s in [-1, 1])
-        Path()
-          ..moveTo(s * 24, -38)
-          ..cubicTo(s * 40, -74, s * 56, -76, s * 62, -66)
-          ..quadraticBezierTo(s * 54, -60, s * 55, -50)
-          ..quadraticBezierTo(s * 46, -50, s * 44, -38)
-          ..quadraticBezierTo(s * 36, -38, s * 28, -28)
-          ..close(),
-    ];
-    final tail = Path()
-      ..moveTo(26, -4)
-      ..cubicTo(48, -2, 62, -16, 57, -40)
-      ..quadraticBezierTo(50, -24, 24, -22)
-      ..close();
-    final body = _egg(0, -25, 38, 28);
-    final head = Path()
-      ..moveTo(-35, -56)
-      ..cubicTo(-36, -84, 36, -84, 35, -56)
-      ..cubicTo(36, -36, 18, -30, 0, -30)
-      ..cubicTo(-18, -30, -36, -36, -35, -56)
-      ..close();
-    final horns = [
-      for (final s in [-1, 1])
-        Path()
-          ..moveTo(s * 13, -74)
-          ..quadraticBezierTo(s * 17, -88, s * 29, -91)
-          ..quadraticBezierTo(s * 31, -79, s * 24, -68)
-          ..close(),
-    ];
-    final fins = [
-      for (final s in [-1, 1])
-        Path()
-          ..moveTo(s * 32, -64)
-          ..lineTo(s * 47, -68)
-          ..lineTo(s * 42, -58)
-          ..lineTo(s * 48, -52)
-          ..lineTo(s * 33, -48)
-          ..close(),
-    ];
-    _sticker([...wings, tail, body, head, ...horns, ...fins]);
-    for (final p in wings) {
-      _part(p, wing);
-    }
-    _part(tail, red);
-    _part(body, red);
-    _part(_egg(0, -19, 25, 21), cream);
-    for (final y in [-27.0, -19.0, -11.0]) {
-      _c.drawPath(
-        Path()
-          ..moveTo(-20, y)
-          ..quadraticBezierTo(0, y + 5, 20, y),
-        _line(const Color(0x66C98A4E), 1.1),
-      );
-    }
-    for (final p in [...horns, ...fins]) {
-      _part(p, horns.contains(p) ? cream : wing);
-    }
-    _part(head, red);
-    // 이마 비늘과 콧등
-    for (final (x, y) in [(0.0, -73.0), (-6.0, -69.0), (6.0, -69.0)]) {
-      _oval(x, y, 3, 2, _fill(const Color(0x55FFD9A0)));
-    }
-    _part(_egg(0, -45, 17, 9.5), const Color(0xFFF58E62));
-    for (final s in [-1, 1]) {
-      _oval(s * 5, -48.5, 1.5, 1.1, _fill(const Color(0xFF6B2420)));
-    }
-    _blush(-48, 25, 9);
-    _bossEyes(
-      -60,
-      16,
-      2.1,
-      const (Color(0xFF8A3A1C), Color(0xFFFFC24A)),
-      mood,
-      red,
-    );
-    _bossMouth(-44, 20, mood);
-    for (final s in [-1, 1]) {
-      _part(_egg(s * 26, -6, 9, 7), red);
-      for (final d in [-4.0, 0.0, 4.0]) {
-        _oval(s * 26 + d, -1.4, 1.5, 2, _fill(cream));
-      }
-    }
-  }
-
-  // ---- 먹보 냥대장
-
-  void _fatCat(_Mood mood) {
-    const white = Color(0xFFFFF3E0), orange = Color(0xFFF0A050);
-    const grey = Color(0xFF6A5A66);
-    final body = _egg(0, -21, 50, 27);
-    final head = Path()
-      ..moveTo(-41, -50)
-      ..cubicTo(-42, -80, 42, -80, 41, -50)
-      ..cubicTo(42, -29, 22, -23, 0, -23)
-      ..cubicTo(-22, -23, -42, -29, -41, -50)
-      ..close();
-    final ears = [
-      for (final s in [-1, 1])
-        Path()
-          ..moveTo(s * 12, -70)
-          ..quadraticBezierTo(s * 20, -88, s * 35, -91)
-          ..quadraticBezierTo(s * 42, -74, s * 39, -57)
-          ..close(),
-    ];
-    final tail = Path()
-      ..moveTo(36, -12)
-      ..cubicTo(62, -12, 64, -40, 50, -46)
-      ..quadraticBezierTo(60, -28, 34, -26)
-      ..close();
-    _sticker([tail, body, ...ears, head]);
-    _part(tail, orange);
-    _part(body, white);
-    _part(ears[0], orange);
-    _part(ears[1], grey);
-    for (final s in [-1, 1]) {
-      _c.drawPath(
-        Path()
-          ..moveTo(s * 19, -71)
-          ..quadraticBezierTo(s * 24, -81, s * 32, -84)
-          ..quadraticBezierTo(s * 36, -75, s * 34, -65)
-          ..close(),
-        _fill(const Color(0xFFFFB9B8)),
-      );
-    }
-    _part(head, white);
-    _c.save();
-    _c.clipPath(head);
-    _oval(-27, -72, 19, 15, _fill(orange));
-    _oval(28, -72, 18, 15, _fill(grey));
-    _c.restore();
-    _c.drawPath(head, _line(_People._deep(white, .6), 1.1));
-    // 대장 머리띠
-    final band = Path()
-      ..moveTo(-37, -67)
-      ..quadraticBezierTo(0, -82, 37, -67)
-      ..lineTo(38, -60)
-      ..quadraticBezierTo(0, -75, -38, -60)
-      ..close();
-    _part(band, _red);
-    _star(const Offset(0, -71.3), 4.6, _gold);
-    _blush(-40, 29, 9.5);
-    _bossEyes(
-      -51,
-      18,
-      2.2,
-      const (Color(0xFF2F6B4C), Color(0xFFB6F09A)),
-      mood,
-      white,
-    );
-    _c.drawPath(
-      Path()
-        ..moveTo(-3, -43)
-        ..lineTo(3, -43)
-        ..lineTo(0, -40)
-        ..close(),
-      _fill(const Color(0xFFFF8A92)),
-    );
-    _bossMouth(-38.5, 20, mood);
-    for (final s in [-1, 1]) {
-      for (final (y, d) in [(-42.0, -3.0), (-37.0, 1.5)]) {
-        _c.drawLine(
-          Offset(s * 33, y),
-          Offset(s * 51, y + d),
-          _line(const Color(0xCCFFFFFF), 1.3),
-        );
-      }
-    }
-    // 턱받이와 앞발
-    final bib = Path()
-      ..moveTo(-19, -24)
-      ..quadraticBezierTo(0, -17, 19, -24)
-      ..quadraticBezierTo(17, -3, 0, -2)
-      ..quadraticBezierTo(-17, -3, -19, -24)
-      ..close();
-    _part(bib, const Color(0xFFFFFFFF));
-    _oval(0, -11.5, 5, 4, _fill(const Color(0xFFE4574A)));
-    for (final (x, y) in [(-5.0, -17.0), (0.0, -18.6), (5.0, -17.0)]) {
-      _oval(x, y, 1.8, 2, _fill(const Color(0xFFE4574A)));
-    }
-    for (final s in [-1, 1]) {
-      _part(_egg(s * 32, -5, 12, 8), white);
-      for (final d in [-3.6, 3.6]) {
-        _c.drawLine(
-          Offset(s * 32 + d, -3),
-          Offset(s * 32 + d, 1.5),
-          _line(const Color(0xFFB79A88), 1.2),
-        );
-      }
-    }
-  }
-
-  // ---- 도깨비 쿵쾅이
-
-  void _oni(_Mood mood) {
-    const blue = Color(0xFF6C9BE0), hair = Color(0xFF3A2A52);
-    const horn = Color(0xFFFFD873);
-    final club = Path()
-      ..moveTo(40, 0)
-      ..lineTo(47, 0)
-      ..lineTo(63, -62)
-      ..quadraticBezierTo(58, -76, 46, -68)
-      ..close();
-    final body = _egg(0, -20, 41, 25);
-    final mane = Path();
-    for (final (x, y, r) in [
-      (-34.0, -50.0, 13.0),
-      (-31.0, -66.0, 13.0),
-      (-17.0, -76.0, 13.0),
-      (0.0, -79.0, 13.5),
-      (17.0, -76.0, 13.0),
-      (31.0, -66.0, 13.0),
-      (34.0, -50.0, 13.0),
-      (0.0, -60.0, 30.0),
-    ]) {
-      mane.addOval(Rect.fromCircle(center: Offset(x, y), radius: r));
-    }
-    final head = Path()
-      ..moveTo(-31, -52)
-      ..cubicTo(-32, -76, 32, -76, 31, -52)
-      ..cubicTo(32, -32, 16, -26, 0, -26)
-      ..cubicTo(-16, -26, -32, -32, -31, -52)
-      ..close();
-    final horns = [
-      for (final s in [-1, 1])
-        Path()
-          ..moveTo(s * 9, -76)
-          ..quadraticBezierTo(s * 12, -88, s * 19, -93)
-          ..quadraticBezierTo(s * 24, -84, s * 22, -73)
-          ..close(),
-    ];
-    _sticker([club, body, mane, ...horns]);
-    _part(club, const Color(0xFF6A5040));
-    for (var i = 0; i < 5; i++) {
-      _c.drawCircle(
-        Offset(49 + i * 2.2, -26 - i * 9.5),
-        2.5,
-        _fill(const Color(0xFFD5DAE4)),
-      );
-    }
-    _part(body, blue);
-    // 호랑이 무늬 띠
-    _c.save();
-    _c.clipPath(body);
-    final sash = Path()
-      ..moveTo(-44, -30)
-      ..lineTo(-26, -40)
-      ..lineTo(42, -2)
-      ..lineTo(24, 8)
-      ..close();
-    _c.drawPath(sash, _fill(const Color(0xFFF7B93C)));
-    for (var i = 0; i < 6; i++) {
-      _c.drawLine(
-        Offset(-32 + i * 12.0, -36 + i * 6.6),
-        Offset(-35 + i * 12.0, -25 + i * 6.6),
-        _line(const Color(0xFF4A2C20), 3),
-      );
-    }
-    _c.restore();
-    _part(mane, hair);
-    for (final (x, y) in [
-      (-31.0, -62.0),
-      (-15.0, -77.0),
-      (3.0, -80.0),
-      (20.0, -76.0),
-      (33.0, -60.0),
-    ]) {
-      _c.drawArc(
-        Rect.fromCircle(center: Offset(x, y), radius: 7),
-        2.8,
-        2.8,
-        false,
-        _line(const Color(0xFF7E62A8), 1.8),
-      );
-    }
-    for (final p in horns) {
-      _part(p, horn);
-      final b = p.getBounds();
-      for (final k in [.45, .7]) {
-        _c.drawLine(
-          Offset(b.left + 2, b.top + b.height * k),
-          Offset(b.right - 2, b.top + b.height * (k - .06)),
-          _line(const Color(0x88A8641E), 1.2),
-        );
-      }
-    }
-    _part(head, blue);
-    // 이마로 내려온 앞머리
-    final fringe = Path()
-      ..moveTo(-30, -58)
-      ..cubicTo(-28, -80, 28, -80, 30, -58)
-      ..lineTo(22, -64)
-      ..lineTo(15, -57)
-      ..lineTo(7, -65)
-      ..lineTo(0, -58)
-      ..lineTo(-7, -65)
-      ..lineTo(-15, -57)
-      ..lineTo(-22, -64)
-      ..close();
-    _part(fringe, hair);
-    _blush(-41, 21, 8.5);
-    _bossEyes(
-      -50,
-      14,
-      2,
-      const (Color(0xFF8A2A3C), Color(0xFFFF9AA8)),
-      mood,
-      blue,
-    );
-    _bossMouth(-38, 19, mood);
-    for (final s in [-1, 1]) {
-      _part(_egg(s * 29, -6, 10.5, 8), blue);
-      for (final d in [-4.0, .5, 5.0]) {
-        _oval(s * 29 + d, -1, 1.5, 1.6, _fill(const Color(0xFFFFF3D6)));
-      }
-    }
-  }
 
   // ---- 전투 화면의 글자판
 
@@ -745,70 +318,38 @@ extension _Boss on StallPainter {
   // ---- 메뉴
 
   void _challengeMenu() {
-    _dim(.84, .93);
-    _text('보스전', 160, 15, size: 17, align: .5);
-    _text(
-      '주문대로 만들어 먹여서 HP를 0으로! 늦거나 엉망이면 목숨 -1',
-      160,
-      37,
-      size: 8.5,
-      color: _muted,
-      align: .5,
-    );
+    final cards = Portraits.images['boss_cards'];
+    if (cards == null) {
+      _dim(.84, .93);
+    } else {
+      _photo(cards, const Rect.fromLTWH(0, 0, 320, 180));
+    }
+    _text('누구에게 먹여 볼까?', 160, 2.4, size: 9, align: .5);
     for (final food in Food.values) {
-      var r = Stall.foodCard(food.index);
-      final over = hand.mouse && r.contains(hand.at);
-      if (over) r = r.shift(const Offset(0, -2));
-      _round(r.shift(const Offset(0, 2)), 7, _fill(const Color(0x88000000)));
-      _round(
-        r,
-        7,
-        _shade(
-          r,
-          over
-              ? const [Color(0xFF7A5AA8), Color(0xFF3E2A5E)]
-              : const [Color(0xFF5C4286), Color(0xFF2E2048)],
-        ),
-      );
-      _round(
-        r.deflate(.7),
-        6.4,
-        _line(Color(over ? 0xCCFFD27A : 0x66FFD27A), .8),
-      );
-      _glow(Offset(r.center.dx, r.top + 30), 40, const Color(0x55FFB0E0));
-      _c.save();
-      _c.translate(r.center.dx, r.top + 53);
-      _c.scale(.55, .55 + math.sin(fx.t * 2.4 + food.index) * .01);
-      _sheet(
-        ('boss', food, over ? _Mood.bliss : _Mood.calm),
-        _area,
-        [() => _bossRaw(food, over ? _Mood.bliss : _Mood.calm)],
-        0,
-        finest: 6,
-      );
-      _c.restore();
-      _c.save();
-      _c.translate(r.center.dx + 29, r.top + 50);
-      _sprite(
-        ('cardPlate', food),
-        const Rect.fromLTRB(-17, -9, 17, 9),
-        () => _plate(_Snack._finished(food), 0, 0, .35),
-      );
-      _c.restore();
-      _text(food.label, r.center.dx, r.top + 56.5, size: 10.5, align: .5);
+      final r = Stall.foodCard(food.index);
+      if (hand.mouse && r.contains(hand.at)) {
+        _round(r, 9, _fill(const Color(0x22FFFFFF)));
+        _round(r, 9, _line(const Color(0xFFFFF3C0), 2));
+      }
+      // 그림에 적힌 레벨 자리에 지금 도전할 레벨과 요리를 적는다.
       final done = game.cleared[food] ?? 0;
+      final pill = Rect.fromCenter(
+        center: Offset(const [59.0, 160.8, 261.5][food.index], 142.2),
+        width: 76,
+        height: 13.4,
+      );
+      _round(pill, 6.7, _fill(const Color(0xFF41284F)));
+      _round(pill, 6.7, _line(const Color(0xAAFFE6F4), .8));
       _text(
-        done > 0
-            ? 'Lv.$done 클리어 · 다음 Lv.${done + 1}'
-            : 'Lv.1 ${food.boss.split(' ').last}',
-        r.center.dx,
-        r.top + 73,
-        size: 7.5,
-        color: done > 0 ? _gold : const Color(0xFFD8C8E8),
+        'Lv.${done + 1} ${food.label}',
+        pill.center.dx,
+        pill.top + 1.7,
+        size: food.label.length > 5 ? 7.4 : 8.4,
+        color: done > 0 ? const Color(0xFFFFE08A) : _paper,
         align: .5,
       );
     }
-    _button(Stall.nextButton, '돌아가기');
+    _button(Stall.menuBack, '돌아가기');
   }
 
   void _challengeOver(BossFight f) {
