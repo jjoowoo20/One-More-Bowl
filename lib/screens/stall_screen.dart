@@ -10,6 +10,7 @@ import '../art/layout.dart';
 import '../art/stall_painter.dart';
 import '../game/campaign.dart';
 import '../game/ramen_day.dart';
+import '../game/snack_day.dart';
 import '../game/fullscreen.dart';
 import '../game/sound.dart';
 
@@ -42,6 +43,11 @@ class _StallScreenState extends State<StallScreen>
   /// 불판의 차슈를 누른 곳. 그대로 떼면 뒤집고, 끌면 집는다.
   Offset? _meatPress;
   double _scale = 1;
+
+  /// 도전 모드에서 불 위를 문지르는 중인 손.
+  Offset? _stroke;
+  Shaker? _shaker;
+  bool _stroked = false;
 
   Campaign get _game => widget.game;
   RamenDay get _day => _game.day;
@@ -87,6 +93,7 @@ class _StallScreenState extends State<StallScreen>
       _fx.sound.muted = !_fx.sound.muted;
       return;
     }
+    if (_game.stage == Stage.challenge) return _snackDown(at);
     if (_game.stage != Stage.day) return _menu(at);
     if (_day.finished) return;
     if (Stall.fever.contains(at)) {
@@ -136,6 +143,87 @@ class _StallScreenState extends State<StallScreen>
     }
   }
 
+  // ---- 도전 모드
+
+  void _snackDown(Offset at) {
+    final s = _game.snack!;
+    if (Stall.surface.contains(at)) {
+      _stroke = at;
+      _stroked = false;
+      _shaker = switch (s.food) {
+        Food.friedRice => Shaker(7, at.dy),
+        Food.okonomiyaki => Shaker(12, at.dx),
+        Food.takoyaki => null,
+      };
+      return;
+    }
+    if (Stall.snackTrash.contains(at)) return s.throwAway();
+    for (final (i, item) in s.food.left.indexed) {
+      if (Stall.snackLeft(i).contains(at)) s.add(item);
+    }
+    for (final (i, item) in s.food.right.indexed) {
+      if (Stall.snackRight(i).contains(at)) s.add(item);
+    }
+  }
+
+  void _snackMove(Offset at) {
+    final s = _game.snack, from = _stroke;
+    if (s == null || from == null) return;
+    _stroke = at;
+    if ((at - from).distance > .5) {
+      _stroked = _stroked || (at - from).distance > 3;
+    }
+    // 불 위로 끌어 올리면 접시를 든다. 다시 내리면 놓는다.
+    _hand.carrying = s.dish.canServe && at.dy < Stall.counterTop - 8;
+    if (_hand.carrying) return;
+    switch (s.food) {
+      case Food.friedRice:
+        if (_shaker!.moveTo(at.dy)) {
+          _stroked = true;
+          s.toss();
+        }
+      case Food.okonomiyaki:
+        if (!s.dish.poured && _shaker!.moveTo(at.dx)) {
+          _stroked = true;
+          s.stir();
+        }
+      case Food.takoyaki:
+        for (var i = 0; i < 6; i++) {
+          if (_near(Stall.hole(i), from, at) < 13) s.flip(i);
+        }
+    }
+  }
+
+  /// 점에서 손이 지나간 선분까지의 거리.
+  static double _near(Offset p, Offset a, Offset b) {
+    final d = b - a, n = d.distanceSquared;
+    final k = n == 0
+        ? 0.0
+        : (((p - a).dx * d.dx + (p - a).dy * d.dy) / n).clamp(0.0, 1.0);
+    return (p - (a + d * k)).distance;
+  }
+
+  void _snackUp(Offset at) {
+    final s = _game.snack!;
+    if (_hand.carrying) {
+      for (var i = 0; i < 3; i++) {
+        final seat = Stall.seat(i, 3);
+        if (seat.contains(at) || seat.contains(_hand.shown)) {
+          s.serve(i);
+          break;
+        }
+      }
+    } else if (_stroke != null && !_stroked) {
+      // 가볍게 누르면 뒤집는다.
+      if (s.food == Food.okonomiyaki) s.flip(0);
+      if (s.food == Food.takoyaki) {
+        for (var i = 0; i < 6; i++) {
+          if ((Stall.hole(i) - at).distance < 15) s.flip(i);
+        }
+      }
+    }
+  }
+
   void _menu(Offset at) {
     final left = Stall.leftButton.contains(at);
     final right = Stall.rightButton.contains(at);
@@ -147,17 +235,26 @@ class _StallScreenState extends State<StallScreen>
         } else if (Stall.titleMain.contains(at)) {
           _game.newGame();
         }
+        if (Stall.titleChallenge.contains(at)) _game.openChallenge();
       case Stage.night:
         if (Stall.nextButton.contains(at)) _game.nextDay();
-        for (final g in Gear.values) {
-          if (Stall.shopRow(g.index).contains(at)) _game.buy(g);
+        for (final (i, g) in _game.offers.indexed) {
+          if (Stall.shopRow(i).contains(at)) _game.buy(g);
         }
       case Stage.failed:
         if (left) _game.retry();
         if (right) _game.newGame();
       case Stage.ending:
         if (Stall.button.contains(at)) _game.toTitle();
-      case Stage.day:
+      case Stage.challengeMenu:
+        if (Stall.nextButton.contains(at)) _game.toTitle();
+        for (final food in Food.values) {
+          if (Stall.foodCard(food.index).contains(at)) _game.startSnack(food);
+        }
+      case Stage.challengeOver:
+        if (left) _game.startSnack(_game.snack!.food);
+        if (right) _game.openChallenge();
+      case Stage.day || Stage.challenge:
         break;
     }
   }
@@ -165,6 +262,7 @@ class _StallScreenState extends State<StallScreen>
   void _move(PointerMoveEvent e) {
     if (e.pointer != _pointer) return;
     _hand.at = e.localPosition / _scale;
+    if (_game.stage == Stage.challenge) return _snackMove(_hand.at);
     _day.strainer?.moveTo(_hand.at.dy);
     final press = _meatPress;
     if (press != null && (_hand.at - press).distance > 5) {
@@ -179,6 +277,10 @@ class _StallScreenState extends State<StallScreen>
     // 손가락은 손끝이나, 그 위에 그려진 물건 중 하나만 닿아도 놓는다.
     bool over(Rect r) => r.contains(at) || r.contains(_hand.shown);
     if (!_hand.mouse) goFullscreen();
+    if (_game.stage == Stage.challenge) {
+      _snackUp(at);
+      return _release();
+    }
     switch (_hand.held) {
       case Held.nothing:
         if (_meatPress != null) _day.flipMeat();
@@ -222,6 +324,9 @@ class _StallScreenState extends State<StallScreen>
   }
 
   void _release() {
+    _game.snack?.pouring = false;
+    _stroke = null;
+    _hand.carrying = false;
     _day.pouring = false;
     _hand.held = Held.nothing;
     _pointer = null;

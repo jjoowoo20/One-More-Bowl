@@ -7,13 +7,13 @@ abstract final class Balance {
   static const overtime = 15.0;
   static const arrivalEvery = 13.0;
   static const seats = 3;
-  static const lastDay = 7;
+  static const lastDay = 20;
 
   // 손님
   static const patience = 52.0;
 
   /// 하루가 지날수록 손님들의 참을성이 이만큼씩 준다.
-  static const patienceDrop = 0.02;
+  static const patienceDrop = 0.01;
   static const eatTime = 8.0;
 
   // 면
@@ -27,7 +27,6 @@ abstract final class Balance {
 
   /// 그릇에 담은 면은 이 시간이 지나면 분다.
   static const soggyAfter = 14.0;
-  static const soggyAfterWarm = 25.0;
 
   // 차슈. 한 면을 이 사이만큼 구우면 잘 익은 것.
   static const meatFrom = 2.5;
@@ -61,24 +60,49 @@ abstract final class Balance {
   static const quickBonus = 500;
 
   /// 날마다 영업이 끝날 때까지 벌어야 하는 돈. 못 벌면 그날은 실패다.
-  static const quotas = [45000, 48000, 54000, 60000, 67000, 74000, 82000];
+  static const quotas = [
+    68000,
+    70000,
+    72000,
+    74000,
+    77000,
+    79000,
+    81000,
+    83000,
+    85000,
+    87000,
+    90000,
+    92000,
+    94000,
+    96000,
+    98000,
+    100000,
+    102000,
+    105000,
+    107000,
+    109000,
+  ];
 
   // 밤 상점
   /// 할당을 채우면 바로 문을 닫고, 남은 시간 1초마다 이만큼 더 준다.
-  static const earlyPerSecond = 400;
+  static const earlyPerSecond = 200;
 
   /// "오늘 영업 종료!"를 보여 주는 시간.
   static const outro = 2.4;
-  static const potCost = 27000;
-  static const warmBowlCost = 20000;
-  static const chairCost = 33000;
 
-  /// 의자를 사면 손님이 조금 더 자주 오고, 편해서 더 오래 기다린다.
-  static const arrivalWithChair = 11.5;
-  static const chairPatience = 1.35;
-
-  /// 보온 그릇은 끝까지 따뜻해서 팁이 더 붙는다.
-  static const warmTip = 1000;
+  // 장비 한 단계의 효과. 값과 풀리는 때는 gear.dart에 있다.
+  static const timerSlack = .1;
+  static const lanternPatience = .1;
+  static const ladleSlack = .02;
+  static const ladleSpeed = .2;
+  static const menuPrice = 500;
+  static const grillEarly = .3;
+  static const grillLate = .6;
+  static const signSpeed = .07;
+  static const catRestCut = 3.0;
+  static const charmTime = 2.5;
+  static const warmAfter = 5.0;
+  static const warmTip = 500;
 
   // 진상: 참을성이 짧고, 상을 내리쳐 옆 손님을 조급하게 하고, 먹고 튄다
   static const rudePatience = 44.0;
@@ -102,7 +126,7 @@ abstract final class Balance {
   static const drunkChangeFrom = 5.0;
   static const drunkChangeTo = 11.0;
 
-  // 비 오는 날(5일차)은 손님이 뜸하고 팁이 두 배, 마지막 날은 몰려온다
+  // 비 오는 밤은 손님이 뜸하고 팁이 두 배, 폭주하는 밤은 몰려온다
   static const rainySpacing = 1.35;
   static const rainyTip = 2;
   static const rushSpacing = 0.75;

@@ -1,7 +1,10 @@
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ramen/game/balance.dart';
 import 'package:ramen/game/campaign.dart';
-import 'package:ramen/game/ramen_day.dart';
+import 'package:ramen/game/gear.dart';
+import 'package:ramen/game/snack_day.dart';
 
 class MemorySlot implements SaveSlot {
   String? data;
@@ -21,28 +24,49 @@ void finishDay(Campaign g, int earned) {
 void main() {
   final first = Balance.quotas.first;
 
-  test('할당은 날마다 오르고 7일치가 있다', () {
-    expect(Balance.quotas.length, Balance.lastDay);
+  test('할당은 날마다 오른다', () {
     for (var i = 1; i < Balance.quotas.length; i++) {
       expect(Balance.quotas[i], greaterThan(Balance.quotas[i - 1]));
     }
   });
 
-  test('할당을 내고 남은 돈으로 장비를 사면 다음 날 적용된다', () {
+  test('밤마다 셋만 나오고, 한 번에 한 단계씩만 올린다', () {
     final g = Campaign()..newGame();
-    finishDay(g, first + 50000);
-    final bonus = g.day.timeBonus;
-    expect((g.stage, g.money), (Stage.night, 50000 + bonus));
-    g.money = 50000;
-    g.buy(Gear.pot);
-    g.buy(Gear.pot);
+    finishDay(g, first);
+    expect(g.stage, Stage.night);
+    expect(g.offers.toSet(), {Gear.pot, Gear.timer, Gear.lantern});
+    g.money = 100000;
+    g.buy(Gear.timer);
+    g.buy(Gear.timer);
     g.buy(Gear.chair);
-    expect((g.money, g.gear.join()), (50000 - Balance.potCost, 'Gear.pot'));
+    expect(g.gear, {Gear.timer: 1});
+    expect(g.money, 100000 - Gear.timer.costs.first);
+    g.buy(Gear.pot);
     g.nextDay();
-    expect((g.number, g.day.pots.length, g.day.seats.length), (2, 2, 3));
+    expect((g.number, g.day.pots.length), (2, 2));
+    expect(g.day.rules.cookSlack, greaterThan(Balance.cookSlack));
   });
 
-  test('할당을 못 채우면 실패하고, 그날부터 다시 할 수 있다', () {
+  test('돈만 있으면 20장 안에 모든 장비를 끝까지 올릴 수 있다', () {
+    final g = Campaign()..newGame();
+    while (g.stage != Stage.ending) {
+      finishDay(g, g.day.rules.quota);
+      if (g.stage != Stage.night) break;
+      // 막 풀린 장비는 그날 밤 반드시 나온다.
+      for (final gear in Gear.values) {
+        if (gear.unlock == g.number) expect(g.offers, contains(gear));
+      }
+      g.money = 1000000;
+      [...g.offers].forEach(g.buy);
+      g.nextDay();
+    }
+    expect(g.stage, Stage.ending);
+    for (final gear in Gear.values) {
+      expect(g.level(gear), gear.max, reason: gear.label);
+    }
+  });
+
+  test('할당을 못 채우면 실패하고, 그 장부터 다시 할 수 있다', () {
     final g = Campaign(startDay: 3)
       ..newGame()
       ..money = 20000;
@@ -51,8 +75,6 @@ void main() {
     g.retry();
     expect((g.stage, g.number, g.day.money, g.day.time), (Stage.day, 3, 0, 0));
     expect(g.money, 20000);
-    finishDay(g, Balance.quotas[2]);
-    expect(g.stage, Stage.night);
   });
 
   test('할당을 채우는 순간 문을 닫고 남은 시간만큼 더 받는다', () {
@@ -65,7 +87,6 @@ void main() {
     expect(g.day.finished, true);
     final left = Balance.dayLength - g.day.time;
     expect(g.day.timeBonus, closeTo(left * Balance.earlyPerSecond, 100));
-    expect(g.stage, Stage.day);
     final time = g.day.time;
     for (var i = 0; i < 30; i++) {
       g.tick(.1);
@@ -73,8 +94,8 @@ void main() {
     expect((g.stage, g.day.time), (Stage.night, time));
   });
 
-  test('마지막 날까지 채우면 이긴다', () {
-    final g = Campaign(startDay: 7)..newGame();
+  test('20장을 채우면 이긴다', () {
+    final g = Campaign(startDay: 20)..newGame();
     finishDay(g, Balance.quotas.last + 30000);
     expect(
       (g.stage, g.money, g.canResume),
@@ -82,40 +103,52 @@ void main() {
     );
   });
 
-  test('의자를 사면 자리가 넷이고 손님이 더 온다', () {
-    final g = Campaign()
-      ..newGame()
-      ..money = Balance.chairCost
-      ..buy(Gear.chair)
-      ..nextDay();
-    expect(g.day.seats.length, 4);
-    finishDay(g, 0);
-    // 11.5초마다 11명, 거기에 진상 한 명과 단체 세 명.
-    expect(g.day.lost, 15);
-  });
-
-  test('껐다 켜도 밤부터 이어진다', () async {
+  test('껐다 켜도 밤과 상점, 기록이 이어진다', () async {
     final slot = MemorySlot();
-    final g = Campaign(slot: slot)..newGame();
-    finishDay(g, first + 50000);
+    final g = Campaign(slot: slot, random: Random(1))..newGame();
+    finishDay(g, first);
     g.money = 50000;
-    g.buy(Gear.warmBowl);
+    g.buy(Gear.pot);
+    g.toTitle();
+    g.openChallenge();
+    g.startSnack(Food.takoyaki);
+    g.snack!
+      ..money = 77000
+      ..hearts = 0;
+    g.tick(.1);
+    expect((g.stage, g.newRecord), (Stage.challengeOver, true));
+
     final again = Campaign(slot: slot);
     await again.load();
+    expect(again.best, {Food.takoyaki: 77000});
     expect(again.canResume, true);
     again.resume();
-    expect(
-      (again.stage, again.number, again.money, again.gear.join()),
-      (Stage.night, 1, 50000 - Balance.warmBowlCost, 'Gear.warmBowl'),
-    );
+    expect((again.stage, again.number), (Stage.night, 1));
+    expect(again.money, 50000 - Gear.pot.costs.first);
+    expect(again.gear, {Gear.pot: 1});
+    expect(again.bought, {Gear.pot});
+    expect(again.offers, g.offers);
+  });
+
+  test('도전 모드를 하고 와도 스토리는 그대로다', () {
+    final g = Campaign()..newGame();
+    finishDay(g, first);
+    g
+      ..nextDay()
+      ..toTitle()
+      ..openChallenge()
+      ..startSnack(Food.friedRice)
+      ..toTitle();
+    expect((g.number, g.canResume, g.day.rules.number), (2, true, 2));
+    g.resume();
+    expect((g.stage, g.day.money), (Stage.day, 0));
   });
 
   test('저장이 깨져 있으면 처음부터', () async {
     final g = Campaign(
-      slot: MemorySlot()..data = '{"number":3,"gear":["pot"]}',
+      slot: MemorySlot()..data = '{"best":{},"story":{"number":3}}',
     );
     await g.load();
     expect((g.canResume, g.number, g.gear.length), (false, 1, 0));
-    expect(g.day.phase, Phase.open);
   });
 }

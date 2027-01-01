@@ -3,6 +3,7 @@
 import 'dart:math';
 
 import 'package:ramen/game/balance.dart';
+import 'package:ramen/game/gear.dart';
 import 'package:ramen/game/ramen_day.dart';
 
 /// [slow] 손이 느린 정도(1이 능숙), [slip] 한 단계마다 실수할 확률.
@@ -141,62 +142,63 @@ RamenDay playDay(DayRules rules, Skill s, Random random) {
   return day;
 }
 
-const plans = {
-  '안 삼': <String>[],
-  '솥만': ['pot'],
-  '솥+의자': ['pot', 'chair'],
-  '솥+보온+의자': ['pot', 'warm', 'chair'],
-};
-const costs = {
-  'pot': Balance.potCost,
-  'warm': Balance.warmBowlCost,
-  'chair': Balance.chairCost,
-};
+/// 밤마다 상점에 나온 셋 가운데 살 수 있는 것을 앞에서부터 산다.
+List<Gear> offers(int number, Map<Gear, int> have) {
+  int level(Gear g) => have[g] ?? 0;
+  final open = [
+    for (final g in Gear.values)
+      if (g.unlock <= number && level(g) < g.max) g,
+  ];
+  int rank(Gear g) =>
+      (g.unlock == number ? 0 : 1000) +
+      level(g) * 100 +
+      (g.index + number * 3) % Gear.values.length;
+  open.sort((a, b) => rank(a).compareTo(rank(b)));
+  return open.take(3).toList();
+}
 
-void main() {
-  const runs = 200;
+void main(List<String> args) {
+  const runs = 60;
+  final full = args.contains('full');
   String man(num v) => (v / 10000).toStringAsFixed(1);
   for (final skill in skills) {
-    for (final plan in plans.entries) {
-      final days = [for (var n = 0; n < Balance.lastDay; n++) <int>[]];
-      final wallets = List.filled(Balance.lastDay, 0);
-      for (var run = 0; run < runs; run++) {
-        final random = Random(run);
-        var wallet = 0;
-        final want = [...plan.value], have = <String>{};
-        for (var n = 1; n <= Balance.lastDay; n++) {
-          final rules = DayRules(
-            number: n,
-            stopAtQuota: true,
-            pots: have.contains('pot') ? 2 : 1,
-            chair: have.contains('chair'),
-            warmBowl: have.contains('warm'),
-          );
-          final money = playDay(rules, skill, random).money;
-          days[n - 1].add(money);
-          // 실패한 날은 겨우 채울 때까지 다시 했다고 친다.
-          wallet += max(0, money - rules.quota);
-          while (want.isNotEmpty && wallet >= costs[want.first]!) {
-            wallet -= costs[want.first]!;
-            have.add(want.removeAt(0));
-          }
-          wallets[n - 1] += wallet;
+    final cells = <String>[];
+    final money = [for (var i = 0; i < Balance.lastDay; i++) <int>[]];
+    final spare = [for (var i = 0; i < Balance.lastDay; i++) <double>[]];
+    final bought = <int>[];
+    for (var run = 0; run < runs; run++) {
+      final random = Random(run);
+      final have = <Gear, int>{};
+      var wallet = 0;
+      for (var n = 1; n <= Balance.lastDay; n++) {
+        final day = playDay(
+          DayRules(number: n, gear: have, stopAtQuota: !full),
+          skill,
+          random,
+        );
+        money[n - 1].add(day.money);
+        if (day.finished) spare[n - 1].add(day.timeLeft);
+        // 실패한 날은 겨우 채울 때까지 다시 했다고 친다.
+        wallet += max(0, day.money - day.rules.quota);
+        for (final g in offers(n, have)) {
+          final cost = g.costs[have[g] ?? 0];
+          if (wallet < cost) continue;
+          wallet -= cost;
+          have[g] = (have[g] ?? 0) + 1;
         }
       }
-      final cells = [
-        for (var n = 0; n < Balance.lastDay; n++)
-          () {
-            final d = days[n]..sort();
-            final ok = d.where((m) => m >= Balance.quotas[n]).length;
-            return '${man(d[runs ~/ 2])}(${ok * 100 ~/ runs}%)';
-          }(),
-      ];
-      // ignore: avoid_print
-      print(
-        '${skill.name} ${plan.key.padRight(8)} 가운데 수입+보너스(할당 성공률) '
-        '${cells.join(' ')} | 지갑 '
-        '${[for (final w in wallets) man(w / runs)].join(' ')}',
-      );
+      bought.add(have.values.fold(0, (a, b) => a + b));
     }
+    for (var n = 0; n < Balance.lastDay; n++) {
+      final d = money[n]..sort();
+      final ok = d.where((m) => m >= Balance.quotas[n]).length * 100 ~/ runs;
+      final left = spare[n].isEmpty
+          ? 0
+          : spare[n].reduce((a, b) => a + b) / spare[n].length;
+      cells.add(full ? man(d[runs ~/ 2]) : '${n + 1}:$ok%/${left.round()}초');
+    }
+    bought.sort();
+    // ignore: avoid_print
+    print('${skill.name} ${cells.join(' ')} | 산 단계 ${bought[runs ~/ 2]}');
   }
 }

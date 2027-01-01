@@ -50,6 +50,22 @@ abstract final class Stall {
   /// 복고양이. 의자가 넷이면 오른쪽 끝으로 옮긴다.
   static double catX(int seats) => seats <= 3 ? 17 : 307;
   static Rect cat(int seats) => Rect.fromLTWH(catX(seats) - 15, 76, 32, 36);
+
+  /// 시작 화면의 도전 모드 버튼.
+  static const titleChallenge = Rect.fromLTWH(28, 154, 156, 21);
+
+  // 도전 모드: 왼쪽 재료 여섯, 가운데 불, 오른쪽 양념과 버리기
+  static const surface = Rect.fromLTWH(97, counterTop, 126, 66);
+  static Rect snackLeft(int i) =>
+      Rect.fromLTWH(1 + i % 3 * 32, counterTop + i ~/ 3 * 33, 32, 33);
+  static Rect snackRight(int i) =>
+      Rect.fromLTWH(223 + i * 32, counterTop, 32, 33);
+  static const snackInfo = Rect.fromLTWH(223, counterTop + 33, 64, 33);
+  static const snackTrash = Rect.fromLTWH(287, counterTop + 33, 32, 33);
+
+  /// 타코야끼 틀의 구멍.
+  static Offset hole(int i) => Offset(123.0 + i % 3 * 37, 132.0 + i ~/ 3 * 25);
+  static Rect foodCard(int i) => Rect.fromLTWH(17 + i * 98, 52, 90, 88);
   static Rect shopRow(int i) => Rect.fromLTWH(30, 68.0 + 26 * i, 260, 23);
 
   static double seatX(int i, int count) =>

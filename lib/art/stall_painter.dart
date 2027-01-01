@@ -6,13 +6,17 @@ import 'package:flutter/rendering.dart';
 
 import '../game/balance.dart';
 import '../game/campaign.dart';
+import '../game/chapters.dart';
+import '../game/gear.dart';
 import '../game/ramen_day.dart';
+import '../game/snack_day.dart';
 import '../game/sound.dart';
 import 'fx.dart';
 import 'layout.dart';
 
 part 'stall_decor.dart';
 part 'stall_people.dart';
+part 'stall_snack.dart';
 
 enum Held { nothing, rawNoodles, strainer, bowl, meat }
 
@@ -23,6 +27,9 @@ class Hand {
 
   /// 마우스로 가리키는 중인지. 손가락이면 가리킨 표시를 하지 않는다.
   bool mouse = false;
+
+  /// 도전 모드에서 만든 접시를 들고 있는지.
+  bool carrying = false;
 
   /// 손가락에 가리지 않게 든 것을 조금 위에 그린다.
   Offset get shown => mouse ? at : at - const Offset(0, 15);
@@ -100,6 +107,14 @@ class StallPainter extends CustomPainter {
   final Hand hand;
   final Fx fx;
   RamenDay get day => game.day;
+
+  /// 도전 모드의 판. 스토리와 메뉴에서는 null.
+  SnackDay? get _snackDay =>
+      game.stage == Stage.challenge || game.stage == Stage.challengeOver
+      ? game.snack
+      : null;
+  List<Customer?> get _seats => _snackDay?.seats ?? day.seats;
+  List<Customer> get _waiting => _snackDay?.line ?? day.line;
 
   late Canvas _c;
   static final Map<(String, double, Color), TextPainter> _texts = {};
@@ -320,10 +335,52 @@ class StallPainter extends CustomPainter {
       _c.restore();
     }
     _queue();
-    for (var i = 0; i < day.seats.length; i++) {
-      final c = day.seats[i];
-      if (c != null) _customer(c, Stall.seatX(i, day.seats.length));
+    final seats = _seats;
+    for (var i = 0; i < seats.length; i++) {
+      final c = seats[i];
+      if (c != null) _customer(c, Stall.seatX(i, seats.length));
     }
+    final snack = _snackDay;
+    if (snack != null) {
+      _sprite(
+        ('snackBase', snack.food),
+        const Rect.fromLTWH(0, 84, 320, 96),
+        () => _snackBase(snack.food),
+      );
+      _luckyCat(Stall.catX(3));
+      _snackCounter(snack);
+      _embers();
+      for (var i = 0; i < seats.length; i++) {
+        final c = seats[i];
+        if (c != null) _snackBubble(c, Stall.seatX(i, 3));
+      }
+      _snackHud(snack);
+    } else {
+      _story(scene);
+    }
+    _sparks();
+    _words();
+    switch (game.stage) {
+      case Stage.title:
+        _title();
+      case Stage.day || Stage.challenge:
+        break;
+      case Stage.night:
+        _night();
+      case Stage.failed:
+        _failed();
+      case Stage.ending:
+        _ending();
+      case Stage.challengeMenu:
+        _challengeMenu();
+      case Stage.challengeOver:
+        _challengeOver(snack!);
+    }
+    _bakeAhead();
+    canvas.restore();
+  }
+
+  void _story((int, int) scene) {
     _runner();
     _sprite(
       ('counter', scene),
@@ -348,22 +405,6 @@ class StallPainter extends CustomPainter {
     _runnerMark();
     _hud();
     _inHand();
-    _sparks();
-    _words();
-    switch (game.stage) {
-      case Stage.title:
-        _title();
-      case Stage.day:
-        break;
-      case Stage.night:
-        _night();
-      case Stage.failed:
-        _failed();
-      case Stage.ending:
-        _ending();
-    }
-    _bakeAhead();
-    canvas.restore();
   }
 
   // ---- 골목
@@ -499,7 +540,7 @@ class StallPainter extends CustomPainter {
         ..close();
 
   void _queue() {
-    for (var i = math.min(day.line.length, 3) - 1; i >= 0; i--) {
+    for (var i = math.min(_waiting.length, 3) - 1; i >= 0; i--) {
       final x = 312.0 - i * 9;
       final p = _fill(
         Color.lerp(const Color(0xFF2B2145), const Color(0xFF493152), i / 2)!,
@@ -507,8 +548,8 @@ class StallPainter extends CustomPainter {
       _c.drawPath(_shoulders(x, 86, 8, 116), p);
       _oval(x, 80, 5, 5.8, p);
     }
-    if (day.line.isNotEmpty) {
-      _text('대기 ${day.line.length}', 317, 63, size: 7, align: 1);
+    if (_waiting.isNotEmpty) {
+      _text('대기 ${_waiting.length}', 317, 63, size: 7, align: 1);
     }
   }
 
@@ -938,9 +979,9 @@ class StallPainter extends CustomPainter {
     for (final f in Firmness.values) {
       _round(
         Rect.fromLTWH(
-          left + (f.seconds - Balance.cookSlack) / full * w,
+          left + (f.seconds - day.rules.cookSlack) / full * w,
           164.5,
-          Balance.cookSlack * 2 / full * w,
+          day.rules.cookSlack * 2 / full * w,
           4.5,
         ),
         1,
@@ -957,9 +998,9 @@ class StallPainter extends CustomPainter {
     }
     if (cooked != null) {
       final ready = Firmness.values.any(
-        (f) => (cooked - f.seconds).abs() <= Balance.cookSlack,
+        (f) => (cooked - f.seconds).abs() <= day.rules.cookSlack,
       );
-      final over = cooked > Balance.normalTime + Balance.cookSlack;
+      final over = cooked > Balance.normalTime + day.rules.cookSlack;
       if (ready || over) {
         _alert(Offset(left + math.min(cooked / full, 1) * w, 166.7), over);
       }
@@ -1073,21 +1114,21 @@ class StallPainter extends CustomPainter {
     }
   }
 
-  static Color _meatColor(double t) {
+  static Color _meatColor(double t, Chashu m) {
     const raw = Color(0xFFF0A79B), done = Color(0xFFA85F35);
     const burnt = Color(0xFF2B1B17);
-    if (t <= Balance.meatFrom) {
-      return Color.lerp(raw, done, t / Balance.meatFrom * .75)!;
+    if (t <= m.from) {
+      return Color.lerp(raw, done, t / m.from * .75)!;
     }
-    return t <= Balance.meatTo
+    return t <= m.to
         ? done
-        : Color.lerp(done, burnt, math.min(1, .6 + (t - Balance.meatTo)))!;
+        : Color.lerp(done, burnt, math.min(1, .6 + (t - m.to)))!;
   }
 
   /// 보이는 쪽은 윗면이다.
   void _meat(double x, double y, Chashu m, [double size = 1]) {
     final top = m.sides[1 - m.down];
-    final color = _meatColor(top);
+    final color = _meatColor(top, m);
     _oval(
       x,
       y + 1.6 * size,
@@ -1100,7 +1141,7 @@ class StallPainter extends CustomPainter {
     final fat = Color.lerp(
       const Color(0xFFFFE6D2),
       color,
-      top > Balance.meatTo ? .8 : .1,
+      top > m.to ? .8 : .1,
     )!;
     _c.drawArc(
       Rect.fromCenter(center: Offset(x, y), width: 17 * size, height: 9 * size),
@@ -1149,10 +1190,10 @@ class StallPainter extends CustomPainter {
       _fill(const Color(0xFF1E1218)),
     );
     _round(
-      const Rect.fromLTWH(
-        left + Balance.meatFrom / full * w,
+      Rect.fromLTWH(
+        left + day.rules.meatFrom / full * w,
         170.5,
-        (Balance.meatTo - Balance.meatFrom) / full * w,
+        (day.rules.meatTo - day.rules.meatFrom) / full * w,
         4.5,
       ),
       1,
@@ -1163,7 +1204,7 @@ class StallPainter extends CustomPainter {
     _meat(42, 157, m);
     _steam(42, 152, .8);
     final now = m.sides[m.down];
-    if (now >= Balance.meatFrom) {
+    if (now >= day.rules.meatFrom) {
       _alert(Offset(left + math.min(now / full, 1) * w, 172.7), m.burnt);
     }
     _needle(
@@ -1331,7 +1372,7 @@ class StallPainter extends CustomPainter {
       5.3,
       _shade(pill, const [Color(0xFFEB6446), Color(0xFFB5321F)]),
     );
-    _text('${game.number}일차', 20, 2.1, size: 7.5, align: .5);
+    _text('${game.number}챕터', 20, 2.4, size: 7, align: .5);
 
     final left = day.timeLeft.ceil();
     final hurry = left <= 30;
@@ -1409,7 +1450,7 @@ class StallPainter extends CustomPainter {
     );
   }
 
-  void _button(Rect r, String label, {bool on = true}) {
+  void _button(Rect r, String label, {bool on = true, bool purple = false}) {
     final over = on && hand.mouse && r.contains(hand.at);
     if (over) {
       _glow(r.center, r.width * .7, const Color(0x66FF8A50));
@@ -1422,7 +1463,11 @@ class StallPainter extends CustomPainter {
       on
           ? _shade(
               r,
-              over
+              purple
+                  ? over
+                        ? const [Color(0xFFA584F0), Color(0xFF6A4AC0)]
+                        : const [Color(0xFF8664D0), Color(0xFF523698)]
+                  : over
                   ? const [Color(0xFFFF8260), Color(0xFFD94A32)]
                   : const [Color(0xFFEB6446), Color(0xFFC03A26)],
             )
@@ -1460,68 +1505,78 @@ class StallPainter extends CustomPainter {
     const title = '한 그릇만 더';
     _text(title, 27.2, 32.4, size: 31, color: const Color(0xCC5A1A10));
     _text(title, 26, 31, size: 31);
-    _text('매일 밤 수금원이 온다', 28, 76, size: 10);
-    _text('할당을 못 채우면 끝!', 28, 89, size: 13, color: _gold);
+    _text('매일 밤 수금원이 온다', 28, 74, size: 10);
+    _text('할당을 못 채우면 끝!', 28, 87, size: 13, color: _gold);
     if (game.canResume) {
       _text(
-        '${game.number}일차 · 할당 ${won(day.rules.quota)}',
+        '챕터 ${game.number} · ${Chapter.of(game.number).title}',
         28,
-        109,
+        108,
         size: 8.5,
         color: _muted,
       );
       _button(Stall.titleMain, '이어하기');
       _button(Stall.titleSub, '처음부터');
     } else {
-      _button(Stall.titleMain, '가게 열기');
+      _text('스토리 20챕터', 28, 108, size: 8.5, color: _muted);
+      _button(Stall.titleMain, '스토리 시작');
     }
+    _button(Stall.titleChallenge, '도전 모드', purple: true);
     _embers();
   }
 
   void _night() {
     _dim(.88, .94);
-    _text('${game.number}일차 밤', 30, 6, size: 15);
-    _text('가진 돈 ${won(game.money)}', 290, 5, size: 10, color: _gold, align: 1);
+    _text('챕터 ${game.number} 마감', 30, 5, size: 14);
+    _text('가진 돈 ${won(game.money)}', 290, 4, size: 10, color: _gold, align: 1);
     _text(
-      '내일 할당 ${won(Balance.quotas[game.number])}',
+      '다음 할당 ${won(Balance.quotas[game.number])}',
       290,
-      19,
-      size: 10,
+      17,
+      size: 9,
       color: _orange,
       align: 1,
+    );
+    _text(
+      '“${Chapter.of(game.number).line}”',
+      30,
+      23.5,
+      size: 8,
+      color: const Color(0xFFE8C9A8),
     );
     if (day.phase == Phase.over) {
       int n(Fault f) => day.faults[f] ?? 0;
       _text(
-        '번 돈 ${won(day.money)} - 할당 ${won(day.rules.quota)} · 대접 ${day.served}명 · 놓침 ${day.lost}명'
-        '${day.escaped > 0 ? ' · 먹튀 ${day.escaped}명' : ''}',
+        '번 돈 ${won(day.money)} - 할당 ${won(day.rules.quota)}'
+        ' (시간 보너스 ${won(day.timeBonus)})',
         160,
-        37,
-        size: 8.5,
+        36,
+        size: 8,
         align: .5,
       );
       _text(
-        '시간 보너스 ${won(day.timeBonus)} · 실수  면 ${n(Fault.noodle)}'
-        ' · 육수 ${n(Fault.broth)} · 토핑 ${n(Fault.topping)}',
+        '대접 ${day.served}명 · 놓침 ${day.lost}명 · 먹튀 ${day.escaped}명 · '
+        '실수 면 ${n(Fault.noodle)}, 육수 ${n(Fault.broth)}, '
+        '토핑 ${n(Fault.topping)}',
         160,
-        47.5,
+        46,
         size: 7.5,
         color: _muted,
         align: .5,
       );
     }
     _text(
-      '내일 · ${DayRules.headline(game.number + 1)}',
+      '다음 챕터 ${game.number + 1} · ${Chapter.of(game.number + 1).title}',
       160,
-      57,
-      size: 8,
+      56.5,
+      size: 8.5,
       color: _gold,
       align: .5,
     );
-    for (final g in Gear.values) {
-      final r = Stall.shopRow(g.index);
+    for (final (i, g) in game.offers.indexed) {
+      final r = Stall.shopRow(i);
       final over = hand.mouse && r.contains(hand.at);
-      final owned = game.gear.contains(g), can = game.canBuy(g);
+      final done = game.bought.contains(g), can = game.canBuy(g);
       _round(
         r,
         6,
@@ -1535,20 +1590,38 @@ class StallPainter extends CustomPainter {
             : _fill(const Color(0xFF2C2433)),
       );
       _round(r, 6, _line(Color(can ? 0x66FFD08A : 0x1AFFFFFF), .6));
-      final color = can ? _paper : _muted;
-      _gearIcon(g, Offset(r.left + 13, r.center.dy), can || owned);
-      _text(g.label, r.left + 27, r.top + 5, size: 10, color: color);
-      _text(g.effect, r.left + 84, r.top + 6.4, size: 8, color: color);
+      final color = can || done ? _paper : _muted;
+      _gearIcon(g, Offset(r.left + 13, r.center.dy), can || done);
+      _text(g.label, r.left + 27, r.top + 2.2, size: 9.5, color: color);
+      // 단계 표시
+      for (var n = 0; n < g.max; n++) {
+        final dot = Rect.fromLTWH(r.left + 27.5 + n * 9, r.top + 15.5, 7, 3);
+        _round(
+          dot,
+          1.5,
+          _fill(n < game.level(g) ? _gold : const Color(0xFF4A3A44)),
+        );
+      }
+      if (g.unlock == game.number && game.level(g) == 0) {
+        final w = _width('새로 나옴', 6.5) + 6;
+        final tag = Rect.fromLTWH(r.left + 58, r.top + 13, w, 8);
+        _round(tag, 4, _fill(_red));
+        _text('새로 나옴', tag.center.dx, tag.top + .2, size: 6.5, align: .5);
+      }
+      _text(g.effect, r.left + 92, r.top + 6.4, size: 8, color: color);
       _text(
-        owned ? '있음' : won(g.cost),
+        done ? '올렸다!' : won(game.cost(g)),
         r.right - 9,
         r.top + 5,
         size: 10,
-        color: owned ? _green : color,
+        color: done ? _green : color,
         align: 1,
       );
     }
-    _button(Stall.nextButton, '다음 날');
+    if (game.offers.isEmpty) {
+      _text('더 올릴 장비가 없다', 160, 96, size: 11, color: _muted, align: .5);
+    }
+    _button(Stall.nextButton, '다음 챕터로');
   }
 
   void _failed() {
@@ -1589,8 +1662,14 @@ class StallPainter extends CustomPainter {
     _glow(const Offset(160, 52), 120, const Color(0x55FFB050));
     _confetti();
     _text('가게를 지켰다!', 160, 34, size: 26, color: _gold, align: .5);
-    _text('7일 할당을 모두 채웠다', 160, 76, size: 11, align: .5);
-    _text('손에 남은 돈 ${won(game.money)}', 160, 98, size: 11, align: .5);
+    _text('“할머니, 오늘도 다 팔았어요”', 160, 74, size: 11, align: .5);
+    _text(
+      '20챕터를 모두 마쳤다 · 남은 돈 ${won(game.money)}',
+      160,
+      96,
+      size: 11,
+      align: .5,
+    );
     _button(Stall.button, '처음으로');
   }
 

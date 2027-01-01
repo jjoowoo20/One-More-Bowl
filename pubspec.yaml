@@ -1,5 +1,5 @@
 name: ramen
-description: "밤 골목 라멘 포장마차에서 7일 안에 빚을 갚는 게임"
+description: "밤 골목 포장마차에서 날마다 할당을 채우는 요리 게임"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev

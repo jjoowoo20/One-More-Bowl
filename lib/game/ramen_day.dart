@@ -1,6 +1,8 @@
 import 'dart:math';
 
 import 'balance.dart';
+import 'gear.dart';
+import 'snack_day.dart';
 
 enum Firmness {
   firm('꼬들', Balance.firmTime),
@@ -15,12 +17,18 @@ enum Firmness {
 class DayRules {
   const DayRules({
     this.number = 1,
-    this.pots = 1,
-    this.chair = false,
-    this.warmBowl = false,
+    int pots = 1,
+    this.gear = const {},
     this.surprises = true,
     this.stopAtQuota = false,
-  });
+  }) : _pots = pots;
+
+  /// 몇 챕터인지.
+  final int number;
+  final int _pots;
+
+  /// 장비마다 올린 단계.
+  final Map<Gear, int> gear;
 
   /// 할당을 채우는 순간 영업을 끝낼지.
   final bool stopAtQuota;
@@ -28,50 +36,57 @@ class DayRules {
   /// 진상과 단체 손님이 오는지.
   final bool surprises;
 
-  final int number;
-  final int pots;
-  final bool chair, warmBowl;
+  bool get groups => surprises && number >= 2;
+  bool get chashu => number >= 3;
+  bool get rudes => surprises && number >= 4;
+  bool get egg => number >= 5;
+  bool get students => number >= 6;
+  bool get miso => number >= 8;
+  bool get grandpas => number >= 9;
+  bool get drunks => number >= 11;
+  bool get soggy => number >= 12;
+  bool get twoRudes => number >= 14;
+  bool get rainy => const {7, 13, 16, 18}.contains(number);
+  bool get rush => const {10, 15, 20}.contains(number);
+  int get groupSize => Balance.groupSize + (number >= 17 ? 1 : 0);
 
-  bool get chashu => number >= 2;
-  bool get students => number >= 3;
-  bool get soggy => number >= 6;
-  bool get egg => number >= 3;
-  bool get grandpas => number >= 4;
-  bool get miso => number >= 4;
-  bool get rainy => number == 5;
-  bool get drunks => number >= 6;
-  bool get rush => number >= Balance.lastDay;
-
+  int level(Gear g) => gear[g] ?? 0;
   int get quota => Balance.quotas[number - 1];
 
-  /// 의자가 편하면 늘고, 날이 갈수록 준다.
+  int get pots => max(_pots, 1 + level(Gear.pot));
+  int get seats => Balance.seats + level(Gear.chair);
+
+  /// 등불이 있으면 늘고, 날이 갈수록 준다.
   double get comfort =>
-      (chair ? Balance.chairPatience : 1) *
+      (1 + Balance.lanternPatience * level(Gear.lantern)) *
       (1 - Balance.patienceDrop * (number - 1));
 
+  double get moreSlack => Balance.timerSlack * level(Gear.timer);
+  double get cookSlack => Balance.cookSlack + moreSlack;
+  double get brothSlack =>
+      Balance.brothSlack + Balance.ladleSlack * level(Gear.ladle);
+  double get pourPerSecond =>
+      Balance.pourPerSecond * (1 + Balance.ladleSpeed * level(Gear.ladle));
+  double get meatFrom =>
+      Balance.meatFrom - Balance.grillEarly * level(Gear.grill);
+  double get meatTo => Balance.meatTo + Balance.grillLate * level(Gear.grill);
+  double get soggyAfter =>
+      Balance.soggyAfter + Balance.warmAfter * level(Gear.warmBowl);
+  double get catRest => Balance.catRest - Balance.catRestCut * level(Gear.cat);
+  double get feverTime =>
+      Balance.feverTime + Balance.charmTime * level(Gear.charm);
+  int get morePrice => Balance.menuPrice * level(Gear.menu);
+  int get moreTip => Balance.warmTip * level(Gear.warmBowl);
   int get tipTimes => rainy ? Balance.rainyTip : 1;
 
-  /// 그날 새로 나오는 것.
-  static String headline(int number) => switch (number) {
-    1 => '돈코츠와 쇼유 개시!',
-    2 => '차슈 굽기 시작!',
-    3 => '계란과 배고픈 학생들',
-    4 => '미소 라멘, 깐깐한 할아버지',
-    5 => '비 오는 날, 팁 두 배',
-    6 => '취객 주의! 면도 분다',
-    _ => '마지막 날, 손님 폭주!',
-  };
-
-  int get seats => Balance.seats + (chair ? 1 : 0);
   double get arrivalEvery =>
-      (chair ? Balance.arrivalWithChair : Balance.arrivalEvery) *
+      Balance.arrivalEvery *
+      (1 - Balance.signSpeed * level(Gear.sign)) *
       (rainy
           ? Balance.rainySpacing
           : rush
           ? Balance.rushSpacing
           : 1);
-  double get soggyAfter =>
-      warmBowl ? Balance.soggyAfterWarm : Balance.soggyAfter;
 }
 
 enum Kind {
@@ -135,12 +150,16 @@ class Order {
 
 /// 불판 위의 차슈. 아래로 놓인 면만 익는다.
 class Chashu {
+  Chashu([this.from = Balance.meatFrom, this.to = Balance.meatTo]);
+
+  /// 한 면을 이 사이만큼 구우면 잘 익은 것.
+  final double from, to;
   final List<double> sides = [0, 0];
   int down = 0;
 
   void flip() => down = 1 - down;
-  bool get raw => sides.any((t) => t < Balance.meatFrom);
-  bool get burnt => sides.any((t) => t > Balance.meatTo);
+  bool get raw => sides.any((t) => t < from);
+  bool get burnt => sides.any((t) => t > to);
   bool get good => !raw && !burnt;
 }
 
@@ -222,6 +241,9 @@ class Customer {
   Customer(this.order, this.look, [this.kind = Kind.office, this.group]);
   final Group? group;
 
+  /// 도전 모드의 주문. 스토리에서는 null.
+  SnackOrder? snack;
+
   /// 진상이 지금 치려는 사고와 남은 시간, 다음 사고까지.
   Mischief? plan;
   double threat = 0, calm = Balance.mischiefEvery;
@@ -250,6 +272,9 @@ class Customer {
 }
 
 class Bowl {
+  Bowl([this.brothSlack = Balance.brothSlack]);
+  final double brothSlack;
+
   /// 담긴 면이 삶아진 시간. 면이 없으면 null.
   double? cooked;
   bool drained = false;
@@ -314,7 +339,7 @@ class Bowl {
             ? '${order.soup.label}인데 싱거워'
             : '${order.soup.label} 시켰는데',
       );
-    } else if (level.abs() > Balance.brothSlack) {
+    } else if (level.abs() > brothSlack) {
       faults.add(Fault.broth);
       comments.add(level < 0 ? '국물이 모자라' : '국물이 넘쳐');
     }
@@ -380,7 +405,8 @@ class RamenDay {
     : _random = random ?? Random(),
       pots = List.filled(rules.pots, null),
       seats = List.filled(rules.seats, null) {
-    if (rules.surprises) _plan();
+    bowl = Bowl(rules.brothSlack);
+    _plan();
   }
 
   final DayRules rules;
@@ -418,11 +444,12 @@ class RamenDay {
     double around(double from, double to) =>
         Balance.dayLength * (from + _random.nextDouble() * (to - from));
     final early = around(.23, .31), late = around(.71, .82);
-    if (rules.number >= 4) {
-      _rudeAt.addAll([early, late]);
-    } else {
-      _rudeAt.add(_random.nextBool() ? early : late);
+    if (rules.rudes) {
+      _rudeAt.addAll(
+        rules.twoRudes ? [early, late] : [_random.nextBool() ? early : late],
+      );
     }
+    if (!rules.groups) return;
     _groupAt.add(around(.41, .58));
     if (rules.rush) _groupAt.add(around(.75, .8));
   }
@@ -434,7 +461,7 @@ class RamenDay {
     }
     if (_groupAt.isNotEmpty && time >= _groupAt.first) {
       _groupAt.removeAt(0);
-      final g = group = Group(Balance.groupSize);
+      final g = group = Group(rules.groupSize);
       // 취향이 같아서 면 익힘은 모두 똑같이 시킨다.
       final firmness = Firmness.values[_random.nextInt(Firmness.values.length)];
       line.insertAll(0, [
@@ -544,7 +571,7 @@ class RamenDay {
   /// 복고양이를 눌러 손님을 한 명 더 부른다.
   bool callIn() {
     if (phase != Phase.open || closing || catRest > 0) return false;
-    catRest = Balance.catRest;
+    catRest = rules.catRest;
     line.add(_newCustomer());
     notes.add(const Note(NoteKind.called));
     return true;
@@ -555,7 +582,7 @@ class RamenDay {
       return false;
     }
     gauge = 0;
-    fever = Balance.feverTime;
+    fever = rules.feverTime;
     notes.add(const Note(NoteKind.fever));
     return true;
   }
@@ -597,7 +624,7 @@ class RamenDay {
       bowl.soggy = bowl.rested > rules.soggyAfter;
     }
     if (pouring && ladleBlocked <= 0) {
-      bowl.pour(Balance.pourPerSecond * dt);
+      bowl.pour(rules.pourPerSecond * dt);
     }
 
     for (var i = 0; i < seats.length; i++) {
@@ -750,7 +777,7 @@ class RamenDay {
     if (phase != Phase.open || !rules.chashu || grill != null || meat != null) {
       return false;
     }
-    grill = Chashu();
+    grill = Chashu(rules.meatFrom, rules.meatTo);
     return true;
   }
 
@@ -802,7 +829,7 @@ class RamenDay {
 
   void tossNoodles() => strainer = null;
 
-  void tossBowl() => bowl = Bowl();
+  void tossBowl() => bowl = Bowl(rules.brothSlack);
 
   void addScallion() {
     if (phase == Phase.open && leekBlocked <= 0) bowl.scallion = true;
@@ -826,9 +853,9 @@ class RamenDay {
       c,
       bowl.judge(
         c.order,
-        c.kind.price + c.order.extra,
-        c.kind.slack,
-        (c.kind.tip + (rules.warmBowl ? Balance.warmTip : 0)) * rules.tipTimes,
+        c.kind.price + c.order.extra + rules.morePrice,
+        c.kind.slack + rules.moreSlack,
+        (c.kind.tip + rules.moreTip) * rules.tipTimes,
       ),
     );
     // 진상은 먹고 나서 튀므로, 잡아야 돈을 받는다.
@@ -845,7 +872,7 @@ class RamenDay {
     for (final f in receipt.faults) {
       faults[f] = (faults[f] ?? 0) + 1;
     }
-    bowl = Bowl();
+    bowl = Bowl(rules.brothSlack);
     return true;
   }
 
@@ -893,11 +920,11 @@ class RamenDay {
     if (g != null) {
       if (g.burnt) return '차슈가 탔다! 버리기 통으로';
       if (g.good) return '차슈 완성! 그릇에 올리기';
-      if (g.sides[g.down] >= Balance.meatFrom) return '차슈를 눌러서 뒤집기!';
+      if (g.sides[g.down] >= g.from) return '차슈를 눌러서 뒤집기!';
     }
     if (bowl.soggy) return '면이 불었다! 그릇을 버리고 다시';
     if (bowl.cooked != null) {
-      if (bowl.broth < bowl.line - Balance.brothSlack) {
+      if (bowl.broth < bowl.line - bowl.brothSlack) {
         return '육수를 꾹 눌러 그릇의 선까지';
       }
       return '쇼유면 간장 톡! 토핑 올리고 손님에게';

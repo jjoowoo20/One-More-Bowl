@@ -4,7 +4,7 @@ import 'campaign.dart';
 
 class PrefsSlot implements SaveSlot {
   final _prefs = SharedPreferencesAsync();
-  static const _key = 'campaign_v2';
+  static const _key = 'campaign_v3';
 
   @override
   Future<String?> read() => _prefs.getString(_key);

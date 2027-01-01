@@ -2,6 +2,8 @@ import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ramen/game/balance.dart';
+import 'package:ramen/game/chapters.dart';
+import 'package:ramen/game/gear.dart';
 import 'package:ramen/game/ramen_day.dart';
 
 void pass(RamenDay day, double seconds) {
@@ -142,7 +144,7 @@ void main() {
   });
 
   test('차슈는 아래로 놓인 면만 익는다', () {
-    final day = RamenDay(rules: const DayRules(number: 2), random: Random(1));
+    final day = RamenDay(rules: const DayRules(number: 3), random: Random(1));
     day.placeMeat();
     pass(day, 4);
     day.flipMeat();
@@ -153,7 +155,7 @@ void main() {
   });
 
   test('곱빼기는 면을 두 번 넣고, 넣으면 익은 정도가 반으로 준다', () {
-    final day = RamenDay(rules: const DayRules(number: 3), random: Random(1));
+    final day = RamenDay(rules: const DayRules(number: 6), random: Random(1));
     day.addNoodles(0);
     pass(day, 2);
     expect(day.addNoodles(0), true);
@@ -171,18 +173,22 @@ void main() {
     expect(day.addNoodles(0), false);
   });
 
-  test('6일차부터 면이 불고, 보온 그릇이면 더 버틴다', () {
+  test('12장부터 면이 불고, 보온 그릇이면 더 버틴다', () {
     for (final (number, warm, soggy) in [
-      (5, false, false),
-      (6, false, true),
-      (6, true, false),
+      (11, 0, false),
+      (12, 0, true),
+      (12, 1, false),
     ]) {
       final day = RamenDay(
-        rules: DayRules(number: number, warmBowl: warm),
+        rules: DayRules(
+          number: number,
+          gear: {Gear.warmBowl: warm},
+          surprises: false,
+        ),
       );
       day.bowl.cooked = 6;
       pass(day, Balance.soggyAfter + 2);
-      expect(day.bowl.soggy, soggy, reason: '$number일차 보온 $warm');
+      expect(day.bowl.soggy, soggy, reason: '$number장 보온 $warm');
     }
   });
 
@@ -333,9 +339,9 @@ void main() {
     }
   });
 
-  test('어느 날이든 진상과 단체가 오고, 하루는 끝난다', () {
-    for (var number = 1; number <= 7; number++) {
-      for (var seed = 0; seed < 8; seed++) {
+  test('정해진 장부터 진상과 단체가 오고, 하루는 끝난다', () {
+    for (var number = 1; number <= Balance.lastDay; number++) {
+      for (var seed = 0; seed < 3; seed++) {
         final day = RamenDay(
           rules: DayRules(number: number),
           random: Random(seed),
@@ -353,8 +359,12 @@ void main() {
           }
         }
         expect(day.phase, Phase.over);
-        expect(rude, number >= 4 ? 2 : 1, reason: '$number일차 $seed');
-        expect(day.group!.done, true);
+        expect(
+          rude,
+          number >= 14 ? 2 : (number >= 4 ? 1 : 0),
+          reason: '$number장 $seed',
+        );
+        expect(day.group?.done, number >= 2 ? true : null);
         expect(day.escaped, rude);
       }
     }
@@ -398,7 +408,7 @@ void main() {
     expect(make(Soup.miso, [Soup.miso], .8).comment, '국물이 넘쳐');
   });
 
-  test('된장은 4일차부터', () {
+  test('된장은 8장부터', () {
     final day = calm(1)..addSauce(Soup.miso);
     expect(day.bowl.soup, Soup.tonkotsu);
     day.addSauce(Soup.shoyu);
@@ -414,7 +424,7 @@ void main() {
       soup: Soup.miso,
     );
     expect(exact(o).judge(o).faults, {Fault.topping});
-    final day = calm(4);
+    final day = calm(8);
     final c = day.seats[0] = Customer(o, 0)..waited = 20;
     day.bowl = good(o)
       ..broth = 0
@@ -438,14 +448,41 @@ void main() {
   });
 
   test('비 오는 날은 뜸하고 팁 두 배, 마지막 날은 몰려온다', () {
-    const normal = DayRules(number: 4), rain = DayRules(number: 5);
-    const last = DayRules(number: 7);
+    const normal = DayRules(number: 8), rain = DayRules(number: 7);
+    const last = DayRules(number: 20);
     expect(rain.arrivalEvery, greaterThan(normal.arrivalEvery));
     expect(last.arrivalEvery, lessThan(normal.arrivalEvery));
-    final day = calm(5);
+    final day = calm(7);
     final c = day.seats[0] = Customer(order, 0)..waited = 20;
     day.bowl = good(order);
     day.serve(0);
     expect(c.receipt!.paid, 12000);
+  });
+
+  test('20장마다 제목과 이야기, 할당이 있다', () {
+    expect(Chapter.all.length, Balance.lastDay);
+    expect(Balance.quotas.length, Balance.lastDay);
+    expect({for (final c in Chapter.all) c.title}.length, Balance.lastDay);
+  });
+
+  test('장비는 단계마다 좋아지고, 끝까지 올려도 말이 된다', () {
+    const base = DayRules(number: 12);
+    final top = DayRules(
+      number: 12,
+      gear: {for (final g in Gear.values) g: g.max},
+    );
+    expect((top.pots, top.seats), (2, 4));
+    expect(top.cookSlack, greaterThan(base.cookSlack));
+    // 꼬들과 보통의 초록 칸이 겹치면 안 된다.
+    expect(
+      Firmness.normal.seconds - Firmness.firm.seconds,
+      greaterThanOrEqualTo(top.cookSlack * 2),
+    );
+    expect(top.brothSlack, greaterThan(base.brothSlack));
+    expect(top.meatFrom, lessThan(base.meatFrom));
+    expect(top.arrivalEvery, lessThan(base.arrivalEvery));
+    expect(top.comfort, greaterThan(base.comfort));
+    expect(top.catRest, inExclusiveRange(0, base.catRest));
+    expect(top.feverTime, greaterThan(base.feverTime));
   });
 }

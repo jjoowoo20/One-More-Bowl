@@ -539,7 +539,7 @@ extension _Decor on StallPainter {
     const r = Rect.fromLTWH(60, 1.6, 54, 10.6);
     final hot = day.fever > 0, full = day.gauge >= Balance.feverNeed;
     final k = hot
-        ? day.fever / Balance.feverTime
+        ? day.fever / day.rules.feverTime
         : day.gauge / Balance.feverNeed;
     final beat = .5 + .5 * math.sin(fx.t * 9);
     if (hot || full) {
@@ -873,6 +873,111 @@ extension _Decor on StallPainter {
         _oval(0, -1, 13, 3, _fill(_paper));
         _oval(0, -.8, 11, 2, _fill(const Color(0xFFC9793A)));
         _steam(0, -4, 1);
+      case Gear.timer:
+        final glass = Path()
+          ..moveTo(-4, -6)
+          ..lineTo(4, -6)
+          ..lineTo(.7, 0)
+          ..lineTo(4, 6)
+          ..lineTo(-4, 6)
+          ..lineTo(-.7, 0)
+          ..close();
+        _c.drawPath(glass, _fill(const Color(0xFFDDF2F8)));
+        _c.drawPath(
+          Path()
+            ..moveTo(-3, 5.6)
+            ..lineTo(3, 5.6)
+            ..lineTo(0, 1.6)
+            ..close(),
+          _fill(_gold),
+        );
+        for (final y in [-6.5, 6.5]) {
+          _c.drawLine(
+            Offset(-5, y),
+            Offset(5, y),
+            _line(const Color(0xFFC98D55), 1.8),
+          );
+        }
+      case Gear.lantern:
+        _glow(Offset.zero, 12, const Color(0x99FFA040));
+        _oval(0, 0, 5, 5.6, _fill(const Color(0xFFF2693A)));
+        _oval(0, 0, 2, 5.6, _line(const Color(0x88801C10), .5));
+        for (final y in [-5.8, 5.8]) {
+          _round(
+            Rect.fromCenter(center: Offset(0, y), width: 5, height: 1.6),
+            .6,
+            _fill(_ink),
+          );
+        }
+      case Gear.ladle:
+        _c.drawLine(
+          const Offset(0, 1),
+          const Offset(5, -7),
+          _line(const Color(0xFFC9CED9), 1.5),
+        );
+        _c.drawArc(
+          const Rect.fromLTWH(-6, -3, 9, 9),
+          0,
+          math.pi,
+          true,
+          _fill(const Color(0xFFC9CED9)),
+        );
+        _oval(-1.5, 1.5, 4.5, 1.2, _fill(const Color(0xFFF2DDB4)));
+      case Gear.menu:
+        _round(const Rect.fromLTWH(-5.5, -6.5, 11, 13), 1, _fill(_paper));
+        for (final y in [-3.6, -.6, 2.4]) {
+          _c.drawLine(
+            Offset(-3.5, y),
+            Offset(3.5, y),
+            _line(const Color(0xFF8A3F16), 1),
+          );
+        }
+        _coin(const Offset(4, 5), 3);
+      case Gear.grill:
+        _round(const Rect.fromLTWH(-7, -4, 14, 9), 1.5, _fill(_ink));
+        _glow(Offset.zero, 9, const Color(0xAAFF6020));
+        for (var i = -2; i <= 2; i++) {
+          _c.drawLine(
+            Offset(i * 2.8, -3),
+            Offset(i * 2.8, 4),
+            _line(const Color(0xFF9A94A0), .9),
+          );
+        }
+      case Gear.sign:
+        _round(const Rect.fromLTWH(-4, -7, 8, 14), 1.4, _fill(_red));
+        _round(
+          const Rect.fromLTWH(-3.2, -6.2, 6.4, 12.4),
+          1,
+          _line(const Color(0xFFFFE3B0), .6),
+        );
+        _star(const Offset(0, -2.6), 2.4, _gold);
+        _star(const Offset(0, 3), 2.4, _gold);
+      case Gear.cat:
+        _oval(0, 1, 5.6, 5, _fill(const Color(0xFFFFF6E8)));
+        for (final s in [-1, 1]) {
+          _c.drawPath(
+            Path()
+              ..moveTo(s * 5.2, 0)
+              ..lineTo(s * 5, -6)
+              ..lineTo(s * 1.2, -3.2)
+              ..close(),
+            _fill(s < 0 ? const Color(0xFFE59A4C) : const Color(0xFFFFF6E8)),
+          );
+          _c.drawCircle(Offset(s * 2.3, .6), .7, _fill(_ink));
+        }
+        _oval(0, 2.4, .7, .5, _fill(_red));
+      case Gear.charm:
+        _round(
+          const Rect.fromLTWH(-4, -4.5, 8, 11),
+          1.2,
+          _fill(const Color(0xFFF0562E)),
+        );
+        _c.drawLine(
+          const Offset(0, -4.5),
+          const Offset(0, -8),
+          _line(_gold, 1),
+        );
+        _star(const Offset(0, 1), 3.2, _gold);
       case Gear.chair:
         final p = _line(const Color(0xFFC98D55), 1.5);
         for (final s in [-1.0, 1.0]) {

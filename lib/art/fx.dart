@@ -3,7 +3,9 @@ import 'dart:ui';
 
 import '../game/balance.dart';
 import '../game/campaign.dart';
+import '../game/chapters.dart';
 import '../game/ramen_day.dart';
+import '../game/snack_day.dart';
 import '../game/sound.dart';
 import 'layout.dart';
 
@@ -144,27 +146,29 @@ class Fx {
     }
     words.removeWhere((w) => w.age >= w.life);
 
+    final snack = game.stage == Stage.challenge ? game.snack : null;
     final day = game.day;
-    final target = day.money.toDouble();
+    final target = (game.snack?.money ?? day.money).toDouble();
     shown = target < shown || target - shown < 60
         ? target
         : shown + (target - shown) * math.min(1, dt * 5);
 
     if (_stage != null && _stage != game.stage) {
       sound.play(switch (game.stage) {
-        Stage.night || Stage.ending => 'finish',
+        Stage.night || Stage.ending || Stage.challengeOver => 'finish',
         Stage.failed => 'bad',
+        Stage.challenge => 'group',
         _ => 'click',
       });
     }
-    if (_stage == Stage.night && game.gear.length > _gear) {
+    if (_stage == Stage.night && game.bought.length > _gear) {
       sound.play('coin');
     }
     if (game.stage == Stage.day && _day == day) _watch(day);
     final open = game.stage == Stage.day;
     if (open && _day != day || open && _stage == Stage.title) {
       _say(
-        DayRules.headline(day.rules.number),
+        '챕터 ${day.rules.number} · ${Chapter.of(day.rules.number).title}',
         const Offset(160, 66),
         const Color(0xFFFFF4E0),
         16,
@@ -179,12 +183,16 @@ class Fx {
       );
       sound.play('group');
     }
-    sound.loop('pour', open && day.pouring && day.bowl.broth < 1);
+    sound.loop(
+      'pour',
+      snack?.pouring ?? open && day.pouring && day.bowl.broth < 1,
+    );
+    if (snack != null) _watchSnack(snack);
     sound.loop('rain', open && day.rules.rainy);
     sound.loop('music', game.stage != Stage.title);
 
     _stage = game.stage;
-    _gear = game.gear.length;
+    _gear = game.bought.length;
     day.notes.clear();
     _remember(day);
   }
@@ -214,13 +222,14 @@ class Fx {
     _finished = day.finished;
   }
 
-  static bool _inLine(Bowl b) => (b.broth - b.line).abs() <= Balance.brothSlack;
-  static bool _sideReady(Chashu? m) =>
-      m != null && m.sides[m.down] >= Balance.meatFrom;
-  static bool _potReady(Noodles? p) =>
+  static bool _inLine(Bowl b) => (b.broth - b.line).abs() <= b.brothSlack;
+  static bool _sideReady(Chashu? m) => m != null && m.sides[m.down] >= m.from;
+  bool _potReady(Noodles? p) =>
       p != null &&
       Firmness.values.any(
-        (f) => (p.cooked - f.seconds).abs() <= Balance.cookSlack,
+        (f) =>
+            (p.cooked - f.seconds).abs() <=
+            (_day?.rules.cookSlack ?? Balance.cookSlack),
       );
 
   void _watch(RamenDay day) {
@@ -459,6 +468,95 @@ class Fx {
           );
         }
     }
+  }
+
+  // ---- 도전 모드
+
+  double _tossAt = -100, _flipAt = -100;
+  double get tossing => ((t - _tossAt) / .32).clamp(0, 1) % 1;
+  double get flipping => ((t - _flipAt) / .4).clamp(0, 1) % 1;
+
+  static const _itemColors = {
+    Item.oil: Color(0xFFF5CF5A),
+    Item.egg: Color(0xFFFFD34E),
+    Item.rice: Color(0xFFFFFAEC),
+    Item.ham: Color(0xFFF08E8E),
+    Item.shrimp: Color(0xFFFF9468),
+    Item.soy: Color(0xFF7A3E1C),
+    Item.kimchi: Color(0xFFE0503A),
+    Item.sesame: Color(0xFFD9A04A),
+    Item.batter: Color(0xFFFFEFC8),
+    Item.octopus: Color(0xFFD06A7E),
+    Item.cheese: Color(0xFFF7C744),
+    Item.ginger: Color(0xFFF0607A),
+    Item.cabbage: Color(0xFFB4E08E),
+    Item.pork: Color(0xFFF0958E),
+    Item.sauce: Color(0xFF7A3A20),
+    Item.mayo: Color(0xFFFFF3C8),
+    Item.bonito: Color(0xFFEFB093),
+  };
+
+  void _watchSnack(SnackDay s) {
+    const gold = Color(0xFFFFD27A), red = Color(0xFFFF6A50);
+    const fire = Offset(160, 140);
+    for (final p in s.pops) {
+      final sound_ = p.sound;
+      if (sound_ != null) sound.play(sound_);
+      switch (p.kind) {
+        case PopKind.add:
+          final i = p.item!;
+          final left = s.food.left.indexOf(i);
+          final from = left >= 0
+              ? Stall.snackLeft(left).center
+              : Stall.snackRight(s.food.right.indexOf(i)).center;
+          for (var n = 0; n < 24; n++) {
+            sparks.add(
+              Spark(
+                i == Item.leek ? SparkKind.leek : SparkKind.drop,
+                from + Offset(_spread(14), _spread(8)),
+                Offset(
+                  (fire.dx - from.dx) * .5 + _spread(30),
+                  -52 + _spread(24),
+                ),
+                .36,
+                delay: n * .009,
+                to: fire + Offset(_spread(66), _spread(14)),
+                color: _itemColors[i] ?? gold,
+                seed: n,
+              ),
+            );
+          }
+          _say('${p.text}!', from - const Offset(0, 14), gold, 12);
+        case PopKind.good:
+          if (p.text == '촥!' || p.text == '고슬고슬!' || p.text == '휘휘') {
+            _tossAt = t;
+          }
+          if (p.text == '뒤집기!') _flipAt = t;
+          _say(
+            p.text,
+            fire + Offset(_spread(40), -32),
+            p.sound == 'ready' ? const Color(0xFFB5F09A) : gold,
+            p.sound == 'ready' ? 16 : 12,
+          );
+          _splash(fire, const Color(0xFFFFB060), 5);
+        case PopKind.bad:
+          _say(p.text, fire - const Offset(0, 28), red, 14);
+          _shake = .2;
+        case PopKind.lost:
+          _say('안 먹어!', Offset(Stall.seatX(p.seat!, 3), 80), red, 16);
+          _shake = .4;
+        case PopKind.guest:
+          sound.welcome();
+          _say('이랏샤이마세!', Offset(Stall.seatX(p.seat!, 3), 104), gold, 11);
+        case PopKind.served:
+          final c = s.seats[p.seat!];
+          final receipt = c?.receipt;
+          if (receipt != null) {
+            _served(Offset(Stall.seatX(p.seat!, 3), 78), receipt, s.combo);
+          }
+      }
+    }
+    s.pops.clear();
   }
 
   void _surprises(RamenDay day, Color gold, Color red) {

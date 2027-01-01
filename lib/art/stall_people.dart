@@ -987,7 +987,9 @@ extension _People on StallPainter {
     }
     _c.restore();
 
-    if (eating) {
+    if (eating && c.snack != null) {
+      _snackEating(c, x);
+    } else if (eating) {
       // 먹는 손은 여섯 장면을 돌려 쓴다.
       final phase = (c.ate * 7 / (math.pi * 2) * 6).floor() % 6;
       _c.save();
@@ -1049,7 +1051,7 @@ extension _People on StallPainter {
   /// 한가한 프레임에 곧 쓸 표정을 미리 굽는다.
   void _bakeAhead() {
     if (_bakesLeft <= 0 || StallPainter._frame % 6 != 0) return;
-    for (final c in day.seats.nonNulls) {
+    for (final c in _seats.nonNulls) {
       for (final look in [
         if (c.receipt == null) ...[
           _Look.blink,

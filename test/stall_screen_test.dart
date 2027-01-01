@@ -64,8 +64,8 @@ void main() {
     });
   }
 
-  testWidgets('2일차 불판: 누르면 올리고, 누르면 뒤집고, 끌면 그릇으로', (tester) async {
-    final game = Campaign(startDay: 2, random: Random(1));
+  testWidgets('3장 불판: 누르면 올리고, 누르면 뒤집고, 끌면 그릇으로', (tester) async {
+    final game = Campaign(startDay: 3, random: Random(1));
     await tester.pumpWidget(RamenApp(game: game));
     final area = tester.getRect(find.byKey(const Key('stall')));
     Offset at(Offset p) => area.topLeft + p * (area.width / Stall.width);
