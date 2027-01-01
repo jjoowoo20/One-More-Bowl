@@ -137,7 +137,13 @@ extension _Boss on StallPainter {
 
   void _part(Path p, Color color) {
     _solid(p, color, dark: .26);
-    _c.drawPath(p, _line(_People._deep(color, .6), 1.1));
+    _c.drawPath(
+      p,
+      _line(
+        Color.lerp(_People._deep(color, .45), const Color(0xFF5E3A36), .5)!,
+        1.2,
+      ),
+    );
   }
 
   void _bossEyes(
@@ -146,32 +152,34 @@ extension _Boss on StallPainter {
     double k,
     (Color, Color) iris,
     _Mood mood,
+    Color skin,
   ) {
-    final closed = mood == _Mood.bliss || mood == _Mood.gulp;
     for (final s in [-1, 1]) {
       _c.save();
-      _c.translate(s * (dx - 5.7 * k), y - 79.3 * k);
+      _c.translate(s * dx, y);
       _c.scale(k);
-      _anEye(
+      _softEye(
         s,
-        iris,
-        closed: closed,
-        lid: mood == _Mood.angry ? .9 : 0,
-        tilt: mood == _Mood.angry ? .2 : 0,
+        iris: iris.$1,
+        glow: iris.$2,
+        skin: skin,
+        slit: true,
+        lid: mood == _Mood.angry ? 2.1 : 0,
+        closed: mood == _Mood.bliss || mood == _Mood.gulp,
       );
       _c.restore();
       if (mood == _Mood.angry) {
         _c.drawLine(
-          Offset(s * (dx - 7), y - 6.4 * k + 2),
-          Offset(s * (dx + 7), y - 6.4 * k - 3.5),
-          _line(const Color(0xFF3B2233), 2.6),
+          Offset(s * (dx - 5), y - 8.5),
+          Offset(s * (dx + 5), y - 11),
+          _line(const Color(0xFF54342F), 1.9),
         );
       }
     }
   }
 
   void _bossMouth(double y, double w, _Mood mood) {
-    const inside = Color(0xFF9A3040), lip = Color(0xFF4A1F2A);
+    const inside = Color(0xFFD0606C), lip = Color(0xFF6E3A3A);
     void fang(double x, double top, double h) {
       final p = Path()
         ..moveTo(x - 2.2, top)
@@ -318,7 +326,14 @@ extension _Boss on StallPainter {
       _oval(s * 5, -48.5, 1.5, 1.1, _fill(const Color(0xFF6B2420)));
     }
     _blush(-48, 25, 9);
-    _bossEyes(-60, 16, 2, const (Color(0xFF8A3A1C), Color(0xFFFFC24A)), mood);
+    _bossEyes(
+      -60,
+      16,
+      2.1,
+      const (Color(0xFF8A3A1C), Color(0xFFFFC24A)),
+      mood,
+      red,
+    );
     _bossMouth(-44, 20, mood);
     for (final s in [-1, 1]) {
       _part(_egg(s * 26, -6, 9, 7), red);
@@ -385,7 +400,14 @@ extension _Boss on StallPainter {
     _part(band, _red);
     _star(const Offset(0, -71.3), 4.6, _gold);
     _blush(-40, 29, 9.5);
-    _bossEyes(-51, 18, 2.1, const (Color(0xFF2F6B4C), Color(0xFFB6F09A)), mood);
+    _bossEyes(
+      -51,
+      18,
+      2.2,
+      const (Color(0xFF2F6B4C), Color(0xFFB6F09A)),
+      mood,
+      white,
+    );
     _c.drawPath(
       Path()
         ..moveTo(-3, -43)
@@ -537,7 +559,14 @@ extension _Boss on StallPainter {
       ..close();
     _part(fringe, hair);
     _blush(-41, 21, 8.5);
-    _bossEyes(-50, 14, 1.9, const (Color(0xFF8A2A3C), Color(0xFFFF9AA8)), mood);
+    _bossEyes(
+      -50,
+      14,
+      2,
+      const (Color(0xFF8A2A3C), Color(0xFFFF9AA8)),
+      mood,
+      blue,
+    );
     _bossMouth(-38, 19, mood);
     for (final s in [-1, 1]) {
       _part(_egg(s * 29, -6, 10.5, 8), blue);

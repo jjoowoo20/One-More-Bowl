@@ -293,11 +293,11 @@ class _Cast {
     outfit: 6,
     crest: _Crest.horn,
     extra: _Extra.pompadour,
-    smile: _Smile.fang,
+    smile: _Smile.smug,
     face: 2,
-    eye: .6,
+    eye: .9,
     tilt: -.24,
-    brow: .7,
+    brow: .35,
     slit: true,
     skin: Color(0xFFF6CFB0),
   );
@@ -347,32 +347,19 @@ class _Cast {
 
 /// 손님의 머리와 얼굴. 턱이 (0, 90), 정수리가 (0, 55)쯤인 칸에 그린다.
 extension _CastArt on StallPainter {
-  static const _edge = Color(0xFFB57A70);
+  static const _edge = Color(0xFF9A6258);
 
+  /// 볼이 통통하고 턱이 짧은 얼굴. 갸름하거나 각져도 둥근 티가 난다.
   Path _headShape(int face) {
-    final p = Path()..moveTo(-12, 71);
-    switch (face) {
-      case 0:
-        p
-          ..cubicTo(-12.9, 80, -10.4, 86, -5.6, 88.6)
-          ..quadraticBezierTo(0, 91, 5.6, 88.6)
-          ..cubicTo(10.4, 86, 12.9, 80, 12, 71);
-      case 1:
-        p
-          ..cubicTo(-12.2, 79, -10.4, 83.6, -6.4, 87.2)
-          ..quadraticBezierTo(-2.4, 90.6, 0, 90.8)
-          ..quadraticBezierTo(2.4, 90.6, 6.4, 87.2)
-          ..cubicTo(10.4, 83.6, 12.2, 79, 12, 71);
-      default:
-        p
-          ..lineTo(-11.4, 80)
-          ..quadraticBezierTo(-10.6, 84.4, -4.4, 89.4)
-          ..quadraticBezierTo(0, 91.4, 4.4, 89.4)
-          ..quadraticBezierTo(10.6, 84.4, 11.4, 80)
-          ..lineTo(12, 71);
-    }
-    return p
-      ..cubicTo(11, 57, -11, 57, -12, 71)
+    final cheek = const [13.4, 12.9, 13.1][face];
+    final chin = const [6.4, 5.0, 6.0][face];
+    return Path()
+      ..moveTo(-12.4, 72)
+      ..cubicTo(-cheek - .5, 79, -cheek, 84, -9.6, 87)
+      ..quadraticBezierTo(-chin, 89.6, 0, 89.8)
+      ..quadraticBezierTo(chin, 89.6, 9.6, 87)
+      ..cubicTo(cheek, 84, cheek + .5, 79, 12.4, 72)
+      ..cubicTo(11.4, 57, -11.4, 57, -12.4, 72)
       ..close();
   }
 
@@ -647,6 +634,10 @@ extension _CastArt on StallPainter {
     return p;
   }
 
+  /// 머리색을 머금은 부드러운 갈색 선.
+  Color _lineOf(Color c) =>
+      Color.lerp(_People._deep(c, .45), const Color(0xFF5E3A36), .55)!;
+
   Paint _dye(Color root, Color tip, double from, double to) => Paint()
     ..shader = ui.Gradient.linear(Offset(0, from), Offset(0, to), [root, tip]);
 
@@ -660,7 +651,7 @@ extension _CastArt on StallPainter {
     bool fluffy = false,
   }) {
     // 동글동글 겹친 덩어리는 바깥 선만 남긴다.
-    final edge = _line(_People._deep(k.root, .55), fluffy ? 1.1 : .55);
+    final edge = _line(_lineOf(k.root), fluffy ? 1.4 : .75);
     if (fluffy) _c.drawPath(p, edge);
     _c.drawPath(
       p,
@@ -676,9 +667,9 @@ extension _CastArt on StallPainter {
       switch (crest) {
         _Crest.fox =>
           Path()
-            ..moveTo(s * 3.6, 58)
-            ..quadraticBezierTo(s * 6.5, 50, s * 13, 46.4)
-            ..quadraticBezierTo(s * 17.4, 55, s * 14.8, 67)
+            ..moveTo(s * 2.8, 58)
+            ..quadraticBezierTo(s * 7, 48, s * 13.6, 44.6)
+            ..quadraticBezierTo(s * 18.4, 55, s * 15, 68)
             ..close(),
         _Crest.bear || _Crest.tiger =>
           Path()..addOval(
@@ -847,150 +838,200 @@ extension _CastArt on StallPainter {
     required bool sad,
     required bool angry,
   }) {
-    const lash = Color(0xFF4A2A34);
     _c.save();
-    _c.translate(s * 6.2, 79.4);
-    _c.scale(s.toDouble(), 1);
-    _c.rotate(angry ? math.min(k.tilt, -.12) : k.tilt);
-    if (closed) {
-      final up = sad ? -1.0 : 1.0;
-      _c.drawPath(
-        Path()
-          ..moveTo(-3.1, 1.1 * up)
-          ..quadraticBezierTo(.1, -2.8 * up, 3.4, 1.1 * up),
-        _line(lash, 1.15),
-      );
-      _c.restore();
-      return;
-    }
-    final h = (angry ? math.min(k.eye, .8) : k.eye) * 4.1;
-    final lid = angry ? math.max(k.lid, .6) : k.lid;
-    final eye = Path()
-      ..moveTo(-3, .3)
-      ..cubicTo(-2.9, -h * .9, 2.8, -h * 1.12, 3.2, -.3)
-      ..cubicTo(3.2, h * .72, 1.8, h * .98, .1, h * .98)
-      ..cubicTo(-1.7, h * .98, -3, h * .66, -3, .3)
-      ..close();
-    _c.drawPath(eye, _fill(const Color(0xFFFFFEFC)));
-    _c.save();
-    _c.clipPath(eye);
-    final ball = Rect.fromCenter(
-      center: const Offset(.15, .15),
-      width: 5.2,
-      height: h * 2.02,
-    );
-    _c.drawOval(ball, _shade(ball, [k.iris, k.glow]));
-    _c.drawOval(ball, _line(_People._deep(k.iris, .4), .5));
-    if (k.slit) {
-      _oval(.15, .1, .62, h * .56, _fill(_People._deep(k.iris, .72)));
-    } else {
-      _oval(.15, -.1, 1.15, h * .36, _fill(_People._deep(k.iris, .6)));
-    }
-    _oval(.15, h * .66, 1.7, h * .17, _fill(const Color(0x88FFFFFF)));
-    _c.drawRect(
-      Rect.fromLTRB(-4, -6, 4, -h * .62 + lid),
-      _fill(const Color(0x40402048)),
-    );
-    if (lid > 0) {
-      _c.drawRect(Rect.fromLTRB(-4, -6, 4, -h * .9 + lid), _fill(k.skin));
-    }
-    _c.restore();
-    // 빛나는 점은 두 눈 모두 왼쪽 위에
-    _c.drawCircle(
-      Offset(.15 - 1.1 * s, -h * .42 + lid * .6),
-      .95,
-      _fill(const Color(0xFFFFFFFF)),
-    );
-    // 얇게 시작해 눈꼬리에서 두꺼워지는 윗선
-    final top = -h * .9 + lid;
-    _c.drawPath(
-      Path()
-        ..moveTo(-3.3, lid > 0 ? top + .6 : .1)
-        ..cubicTo(-2.8, top - .3, 2.4, top - 1, 3.5, top * .18)
-        ..lineTo(4.5, top * .36)
-        ..cubicTo(3, top - 1.9, -2.8, top - 1.3, -3.3, lid > 0 ? top + .6 : .1)
-        ..close(),
-      _fill(lash),
-    );
-    _c.drawLine(
-      Offset(1, h * 1.02),
-      Offset(2.5, h * .78),
-      _line(const Color(0xAA8A4A50), .55),
+    _c.translate(s * 6.9, 80.8);
+    _softEye(
+      s,
+      iris: k.iris,
+      glow: k.glow,
+      skin: k.skin,
+      slit: k.slit,
+      size: k.eye.clamp(.84, 1.06),
+      tilt: k.tilt * .45,
+      // 화나면 노려보는 대신 눈을 반쯤 감고 삐친다.
+      lid: angry ? 2.4 : k.lid * .6,
+      closed: closed,
+      sad: sad,
     );
     _c.restore();
   }
 
-  void _castMouth(_Smile smile) {
-    const lip = Color(0xFF9A4A4C), inside = Color(0xFFC2525A);
-    const tongue = Color(0xFFFF9EA0), white = Color(0xFFFFFFFF);
-    void curve(double w, double y, double bend, [double thick = .8]) =>
-        _c.drawPath(
-          Path()
-            ..moveTo(-w, y)
-            ..quadraticBezierTo(0, y + bend, w, y),
-          _line(lip, thick),
+  /// 눈동자가 꽉 찬 동그란 눈. 원점이 눈 한가운데다.
+  void _softEye(
+    int s, {
+    required Color iris,
+    required Color glow,
+    required Color skin,
+    bool slit = false,
+    double size = 1,
+    double tilt = 0,
+    double lid = 0,
+    bool closed = false,
+    bool sad = false,
+  }) {
+    const lash = Color(0xFF54342F);
+    _c.save();
+    _c.scale(s.toDouble(), 1);
+    _c.rotate(tilt);
+    if (closed) {
+      final up = sad ? -1.0 : 1.0;
+      _c.drawPath(
+        Path()
+          ..moveTo(-3.3, .9 * up)
+          ..quadraticBezierTo(0, -2.9 * up, 3.5, 1.1 * up),
+        _line(lash, 1.25),
+      );
+      if (!sad) {
+        _c.drawLine(
+          const Offset(3.3, .9),
+          const Offset(4.4, 1),
+          _line(lash, .8),
         );
-    void tooth(double x, double y) => _c.drawPath(
-      Path()
-        ..moveTo(x - .7, y)
-        ..lineTo(x + .7, y)
-        ..lineTo(x, y + 1.6)
-        ..close(),
-      _fill(white),
+      }
+      _c.restore();
+      return;
+    }
+    final h = 3.75 * size;
+    const w = 3.35;
+    final eye = Path()
+      ..moveTo(-w, .4)
+      ..cubicTo(-w, -h * 1.18, w, -h * 1.22, w, .2)
+      ..cubicTo(w, h * .86, 1.9, h, 0, h)
+      ..cubicTo(-1.9, h, -w, h * .86, -w, .4)
+      ..close();
+    _c.drawPath(eye, _fill(const Color(0xFFFFFBF6)));
+    _c.save();
+    _c.clipPath(eye);
+    final ball = Rect.fromCenter(
+      center: const Offset(.1, .1),
+      width: 6.1,
+      height: h * 2.1,
     );
-    void laugh(double w, double y, double h) {
+    _c.drawOval(
+      ball,
+      _shade(ball, [
+        _People._deep(iris, .12),
+        Color.lerp(iris, glow, .6)!,
+        glow,
+      ]),
+    );
+    _c.drawOval(ball, _line(_People._deep(iris, .3).withValues(alpha: .8), .5));
+    final pupil = _fill(_People._deep(iris, .58));
+    if (slit) {
+      _oval(.1, .1, .8, h * .5, pupil);
+    } else {
+      _oval(.1, 0, 1.45, h * .42, pupil);
+    }
+    // 아래쪽에 고인 밝은 빛과 위쪽의 옅은 그늘
+    _oval(.1, h * .7, 2, h * .2, _fill(const Color(0x77FFFFFF)));
+    _c.drawRect(
+      Rect.fromLTRB(-5, -7, 5, -h * .58 + lid),
+      _fill(const Color(0x33553040)),
+    );
+    if (lid > 0) {
+      _c.drawRect(Rect.fromLTRB(-5, -7, 5, -h + lid), _fill(skin));
+    }
+    _c.restore();
+    final top = -h + lid;
+    _c.drawCircle(
+      Offset(.1 - 1.25 * s, math.max(-h * .38, top + 1.3)),
+      1.15,
+      _fill(const Color(0xFFFFFFFF)),
+    );
+    _c.drawCircle(
+      Offset(.1 + 1.2 * s, h * .42),
+      .55,
+      _fill(const Color(0xCCFFFFFF)),
+    );
+    if (lid > 1.2) {
+      // 반쯤 감은 눈꺼풀
+      _c.drawPath(
+        Path()
+          ..moveTo(-3.7, top + .5)
+          ..quadraticBezierTo(0, top - .5, 4, top + .2),
+        _line(lash, 1),
+      );
+    } else {
+      _c.drawPath(
+        Path()
+          ..moveTo(-3.5, .3)
+          ..cubicTo(-3.4, -h * 1.16 + lid, 3.2, -h * 1.24 + lid, 3.6, -.2)
+          ..lineTo(4.2, -.9)
+          ..cubicTo(3.5, -h * 1.62 + lid, -3.3, -h * 1.5 + lid, -3.5, .3)
+          ..close(),
+        _fill(lash),
+      );
+    }
+    _c.restore();
+  }
+
+  void _castMouth(_Smile smile) {
+    const lip = Color(0xFF8E4A46), inside = Color(0xFFE0787C);
+    const tongue = Color(0xFFF7A6A4);
+    void curve(double w, double y, double bend) => _c.drawPath(
+      Path()
+        ..moveTo(-w, y)
+        ..quadraticBezierTo(0, y + bend, w, y),
+      _line(lip, .85),
+    );
+    // 위쪽은 고양이 입술, 아래는 동그랗게 벌린 입
+    void open(double w, double h, {bool fangs = false}) {
+      const y = 84.2;
       final p = Path()
         ..moveTo(-w, y)
-        ..quadraticBezierTo(0, y + .7, w, y)
-        ..cubicTo(w * .9, y + h, -w * .9, y + h, -w, y)
+        ..quadraticBezierTo(-w * .5, y + 1.5, 0, y + .5)
+        ..quadraticBezierTo(w * .5, y + 1.5, w, y)
+        ..cubicTo(w * .96, y + h, -w * .96, y + h, -w, y)
         ..close();
       _c.drawPath(p, _fill(inside));
       _c.save();
       _c.clipPath(p);
-      _oval(0, y + h * .86, w * .6, h * .34, _fill(tongue));
+      _oval(0, y + h * .82, w * .66, h * .34, _fill(tongue));
       _c.restore();
-      _c.drawPath(p, _line(lip, .55));
+      _c.drawPath(p, _line(lip, .7));
+      if (!fangs) return;
+      for (final s in [-1, 1]) {
+        _c.drawPath(
+          Path()
+            ..moveTo(s * w * .78, y + .6)
+            ..lineTo(s * w * .36, y + 1.1)
+            ..lineTo(s * w * .58, y + 2)
+            ..close(),
+          _fill(const Color(0xFFFFFFFF)),
+        );
+      }
     }
 
     switch (smile) {
       case _Smile.soft:
-        curve(1.7, 85.4, 1.5);
+        curve(1.7, 85.2, 1.5);
       case _Smile.grin:
-        laugh(3.3, 84.2, 5);
+        open(2.9, 4.6);
       case _Smile.fang:
-        laugh(3.1, 84.4, 4.2);
-        tooth(-1.9, 84.6);
-        tooth(1.9, 84.6);
+        open(3, 4.6, fangs: true);
+      case _Smile.smug:
+        open(2.4, 3.2, fangs: true);
       case _Smile.cat:
         for (final s in [-1, 1]) {
           _c.drawPath(
             Path()
-              ..moveTo(0, 85.1)
-              ..quadraticBezierTo(s * 1.4, 87, s * 2.9, 84.8),
-            _line(lip, .8),
+              ..moveTo(0, 84.8)
+              ..quadraticBezierTo(s * 1.3, 86.7, s * 2.7, 84.6),
+            _line(lip, .85),
           );
         }
-      case _Smile.smug:
-        _c.drawPath(
-          Path()
-            ..moveTo(-2, 85.8)
-            ..quadraticBezierTo(1, 86.6, 3.2, 84.4),
-          _line(lip, .9),
-        );
-        tooth(1.6, 85.6);
       case _Smile.flat:
-        curve(1.5, 85.8, 0);
+        curve(1.2, 85.6, -.5);
       case _Smile.oh:
-        _oval(0, 86, 1, 1.2, _fill(inside));
-        _oval(0, 86, 1, 1.2, _line(lip, .5));
+        _oval(0, 85.9, 1.2, 1.3, _fill(inside));
+        _oval(0, 85.9, 1.2, 1.3, _line(lip, .65));
       case _Smile.wavy:
         _c.drawPath(
           Path()
-            ..moveTo(-2.4, 86)
-            ..quadraticBezierTo(-1.4, 84.7, -.4, 85.7)
-            ..quadraticBezierTo(.6, 86.8, 1.4, 85.7)
-            ..quadraticBezierTo(2, 85, 2.5, 85.9),
-          _line(lip, .8),
+            ..moveTo(-2, 85.7)
+            ..quadraticBezierTo(-1, 84.5, 0, 85.5)
+            ..quadraticBezierTo(1, 86.5, 2, 85.4),
+          _line(lip, .85),
         );
     }
   }
@@ -1025,7 +1066,7 @@ extension _CastArt on StallPainter {
     // 안쪽은 그늘
     _c.save();
     _c.clipPath(nape);
-    _oval(0, 84, 13, 15, _fill(const Color(0x33301838)));
+    _oval(0, 84, 13, 15, _fill(const Color(0x26603040)));
     if (k.back == 5 || k.back == 0) {
       for (final s in [-1, 1]) {
         for (final d in [0.0, 3.4]) {
@@ -1084,34 +1125,35 @@ extension _CastArt on StallPainter {
     _c.drawPath(face, _fill(k.skin));
     _c.save();
     _c.clipPath(face);
-    final shadow = _fill(const Color(0x3DD9707C));
-    _c.drawPath(fringe.shift(const Offset(0, 1.7)), shadow);
     _c.drawPath(
-      Path()
-        ..moveTo(-13, 74)
-        ..quadraticBezierTo(-10.4, 85, -2, 91)
-        ..lineTo(-13, 92)
-        ..close(),
-      shadow,
+      fringe.shift(const Offset(0, 1.3)),
+      _fill(const Color(0x30E0808A)),
     );
     if (k.extra == _Extra.mask || k.crest == _Crest.bear) {
       // 너구리 눈가의 짙은 털
       for (final s in [-1, 1]) {
-        _oval(s * 6.8, 79.6, 5, 4.9, _fill(const Color(0x66A86A44)));
+        _oval(s * 6.8, 79.6, 5, 4.9, _fill(const Color(0x3DB87A54)));
       }
     }
     final drunk = k.extra == _Extra.tengu;
     for (final s in [-1, 1]) {
       _oval(
-        s * 8.4,
-        84.2,
-        drunk ? 4 : 2.9,
-        drunk ? 2.6 : 1.6,
-        _fill(Color(drunk ? 0xCCFF6A60 : 0x80FF9A98)),
+        s * 9.6,
+        85,
+        drunk ? 4 : 3.2,
+        drunk ? 2.6 : 1.9,
+        _fill(Color(drunk ? 0xBBFF7A70 : 0x66FF9AA0)),
       );
+      for (final d in [-1.2, .2, 1.6]) {
+        _c.drawLine(
+          Offset(s * 9.6 + d, 84.2),
+          Offset(s * 9.6 + d - .5, 85.6),
+          _line(const Color(0x88F07A84), .5),
+        );
+      }
     }
     _c.restore();
-    _c.drawPath(face, _line(_edge, .6));
+    _c.drawPath(face, _line(_edge, .75));
     if (k.extra == _Extra.camellia) {
       for (final (x, y) in [
         (-3.0, 82.8),
@@ -1135,10 +1177,20 @@ extension _CastArt on StallPainter {
     } else if (angry) {
       _c.drawPath(
         Path()
-          ..moveTo(-2, 87)
-          ..quadraticBezierTo(0, 84.6, 2, 87),
-        _line(const Color(0xFF9A4A4C), .9),
+          ..moveTo(-1.5, 86.2)
+          ..quadraticBezierTo(0, 84.8, 1.5, 86.2),
+        _line(const Color(0xFF8E4A46), .9),
       );
+      final puff = Path();
+      for (final (x, y, q) in [
+        (16.6, 86.6, 1.9),
+        (19.2, 85.4, 2.1),
+        (19.6, 88.0, 1.7),
+      ]) {
+        puff.addOval(Rect.fromCircle(center: Offset(x, y), radius: q));
+      }
+      _c.drawPath(puff, _line(const Color(0xFF9A6258), 1.5));
+      _c.drawPath(puff, _fill(const Color(0xFFFFFFFF)));
     } else {
       _castMouth(k.smile);
     }
@@ -1204,7 +1256,6 @@ extension _CastArt on StallPainter {
     _shine(fringe, k);
     _castBrows(k, angry);
     _extras(c, k);
-    if (angry && c.kind != Kind.rude) _vein();
     _c.restore();
     if (c.group != null) {
       _headSpace(0);
@@ -1230,19 +1281,18 @@ extension _CastArt on StallPainter {
         strand,
       );
     }
-    final light = _fill(
-      Color.lerp(k.root, const Color(0xFFFFFFFF), .62)!.withValues(alpha: .7),
+    final light = _line(
+      Color.lerp(
+        k.root,
+        const Color(0xFFFFFFFF),
+        .16 + k.root.computeLuminance() * .5,
+      )!.withValues(alpha: .8),
+      2.3,
     );
-    for (final (x, y, w, a) in [
-      (-6.6, 61.4, 5.4, -.5),
-      (-1.8, 59.4, 2.6, -.15),
-      (5.0, 60.2, 6.2, .36),
-    ]) {
-      _c.save();
-      _c.translate(x, y);
-      _c.rotate(a);
-      _oval(0, 0, w / 2, .95, light);
-      _c.restore();
+    for (final x
+        in k.cut == 7 ? const <double>[] : const [-8.6, -5.4, -2.0, 3.2, 6.6]) {
+      final y = 60.4 + x * x * .045;
+      _c.drawLine(Offset(x, y), Offset(x * 1.16, y + 2.4), light);
     }
     if (k.extra == _Extra.stripes) {
       for (final (x, a) in [(-8.0, -.4), (-3.0, -.15), (3.0, .15), (8.0, .4)]) {
@@ -1264,25 +1314,17 @@ extension _CastArt on StallPainter {
   }
 
   void _castBrows(_Cast k, bool angry) {
-    final tilt = angry ? .75 : k.brow;
-    final thick = k.crest == _Crest.tiger || k.extra == _Extra.pompadour;
-    final color = _People._deep(
-      k.extra == _Extra.sage ? const Color(0xFFDDE2F0) : k.root,
-      k.extra == _Extra.sage ? .1 : .48,
-    );
+    final tilt = angry ? .3 : k.brow.clamp(-.5, .35);
+    final sage = k.extra == _Extra.sage;
+    final color = _lineOf(k.root).withValues(alpha: sage ? 0 : .85);
     for (final s in [-1, 1]) {
       // 양수면 안쪽이 내려간 씩씩한 눈썹, 음수면 처진 눈썹
-      final inner = 72.2 + tilt * 2.2, outer = 72.4 - tilt * 2;
+      final inner = 74.2 + tilt * 1.8, outer = 74.4 - tilt * 1.6;
       _c.drawPath(
         Path()
-          ..moveTo(s * 3.6, inner)
-          ..quadraticBezierTo(
-            s * 6.2,
-            (inner + outer) / 2 - 1.2,
-            s * 8.8,
-            outer,
-          ),
-        _line(color, thick ? 1.7 : .85),
+          ..moveTo(s * 4.8, inner)
+          ..quadraticBezierTo(s * 7, (inner + outer) / 2 - 1, s * 9.2, outer),
+        _line(color, k.crest == _Crest.tiger ? 1.2 : .8),
       );
     }
   }
@@ -1351,16 +1393,16 @@ extension _CastArt on StallPainter {
       case _Extra.glasses:
         for (final s in [-1, 1]) {
           final r = Rect.fromCenter(
-            center: Offset(s * 6.2, 80),
-            width: 9.6,
-            height: 8.2,
+            center: Offset(s * 6.9, 81.2),
+            width: 10.6,
+            height: 8.8,
           );
           _round(r, 3.6, _fill(const Color(0x22D8F2FF)));
           _round(r, 3.6, _line(const Color(0xFF7A3E2A), .75));
         }
         _c.drawLine(
-          const Offset(-1.4, 79.4),
-          const Offset(1.4, 79.4),
+          const Offset(-1.6, 80.6),
+          const Offset(1.6, 80.6),
           _line(const Color(0xFF7A3E2A), .75),
         );
       case _Extra.ribbon:
@@ -1369,7 +1411,7 @@ extension _CastArt on StallPainter {
         }
         // 그렁그렁한 눈물
         for (final s in [-1, 1]) {
-          _oval(s * 9.2, 83, 1, 1.3, _fill(const Color(0xCCBDEBFF)));
+          _oval(s * 10.2, 83.6, 1, 1.3, _fill(const Color(0xCCBDEBFF)));
         }
       case _Extra.shell:
         final shell = Path()

@@ -431,30 +431,13 @@ extension _People on StallPainter {
     }
   }
 
-  void _vein() {
-    final beat = 1 + .2 * math.sin(fx.t * 9);
-    _c.save();
-    _c.translate(9.5, 65.5);
-    _c.scale(beat);
-    final p = _line(const Color(0xFFE0402E), 1.1);
-    for (var i = 0; i < 4; i++) {
-      _c.rotate(math.pi / 2);
-      _c.drawPath(
-        Path()
-          ..moveTo(.8, 2.6)
-          ..quadraticBezierTo(.9, .9, 2.6, .8),
-        p,
-      );
-    }
-    _c.restore();
-  }
-
   // ---- 애니메이션풍 머리
   // 머리는 턱이 (0, 90), 정수리가 (0, 55)쯤인 칸에 그린다.
 
+  /// 머리가 몸보다 큰 비율. 턱은 95칸 높이에 온다.
   void _headSpace(double x) {
-    _c.translate(x, 92);
-    _c.scale(1.08);
+    _c.translate(x, 95);
+    _c.scale(1.2);
     _c.translate(-x, -90);
   }
 
@@ -510,101 +493,6 @@ extension _People on StallPainter {
     return p;
   }
 
-  void _anEye(
-    int s,
-    (Color, Color) iris, {
-    required bool closed,
-    bool sad = false,
-    double lid = 0,
-    double tilt = 0,
-  }) {
-    const lash = Color(0xFF3B2233);
-    _c.save();
-    _c.translate(s * 5.7, 79.3);
-    _c.scale(s.toDouble(), 1);
-    _c.rotate(tilt);
-    if (closed) {
-      final up = sad ? -1.0 : 1.0;
-      _c.drawPath(
-        Path()
-          ..moveTo(-3.3, .9 * up)
-          ..quadraticBezierTo(0, -3.6 * up, 3.6, .9 * up)
-          ..quadraticBezierTo(0, -2 * up, -3.3, .9 * up)
-          ..close(),
-        _fill(lash),
-      );
-      _c.drawPath(
-        Path()
-          ..moveTo(-3.3, .9 * up)
-          ..quadraticBezierTo(0, -3.1 * up, 3.6, .9 * up),
-        _line(lash, .8),
-      );
-      _c.restore();
-      return;
-    }
-    final eye = Path()
-      ..moveTo(-3.2, -.4)
-      ..quadraticBezierTo(-1.6, -4.3, .8, -4)
-      ..quadraticBezierTo(3.4, -3.4, 3.5, .1)
-      ..quadraticBezierTo(2.6, 3.7, 0, 3.8)
-      ..quadraticBezierTo(-2.5, 3.5, -3.2, -.4)
-      ..close();
-    _c.drawPath(eye, _fill(const Color(0xFFFFFDFF)));
-    _c.save();
-    _c.clipPath(eye);
-    const at = Offset(.2, .1);
-    final ball = Rect.fromCenter(center: at, width: 5.5, height: 7.4);
-    _c.drawOval(ball, _shade(ball, [_deep(iris.$1, .35), iris.$1, iris.$2]));
-    _c.drawOval(ball, _line(_deep(iris.$1, .5), .5));
-    _oval(at.dx, at.dy - .3, 1.05, 1.6, _fill(_deep(iris.$1, .7)));
-    _oval(at.dx, at.dy + 2.5, 1.7, .8, _fill(iris.$2.withValues(alpha: .9)));
-    // 윗눈꺼풀이 드리운 그늘
-    _c.drawRect(
-      Rect.fromLTRB(-5, -5, 5, -2.2 + lid),
-      _fill(const Color(0x553B2A55)),
-    );
-    _c.restore();
-    _c.drawCircle(
-      at + Offset(-.95 * s, -1.5 + lid * .5),
-      1.15,
-      _fill(const Color(0xFFFFFFFF)),
-    );
-    _c.drawCircle(
-      at + Offset(1.1 * s, 1.5),
-      .55,
-      _fill(const Color(0xEEFFFFFF)),
-    );
-    // 두툼하고 끝이 올라간 속눈썹
-    _c.translate(0, lid);
-    _c.drawPath(
-      Path()
-        ..moveTo(-3.7, .2)
-        ..quadraticBezierTo(-1.9, -4.5, .9, -4.1)
-        ..quadraticBezierTo(3.1, -3.7, 3.9, -.5)
-        ..lineTo(5.1, -1.9)
-        ..lineTo(4.2, -2.3)
-        ..lineTo(4.9, -3.3)
-        ..quadraticBezierTo(3.2, -5.4, .7, -5.2)
-        ..quadraticBezierTo(-2.6, -5.3, -3.7, .2)
-        ..close(),
-      _fill(lash),
-    );
-    _c.drawPath(
-      Path()
-        ..moveTo(-1.8, -6.1)
-        ..quadraticBezierTo(.9, -7, 3.3, -5.7),
-      _line(const Color(0x88C97F6C), .5),
-    );
-    _c.translate(0, -lid);
-    _c.drawPath(
-      Path()
-        ..moveTo(.8, 4)
-        ..quadraticBezierTo(2.6, 3.6, 3.4, 1.5),
-      _line(const Color(0xBB6B3B4C), .6),
-    );
-    _c.restore();
-  }
-
   void _ribbon(double x, double y, double size, Color color) {
     for (final s in [-1, 1]) {
       final p = Path()
@@ -651,7 +539,7 @@ extension _People on StallPainter {
     _c.save();
     _c.translate(x, 0);
     _c.drawPath(
-      StallPainter._shoulders(0, 93, half, 124),
+      StallPainter._shoulders(0, 96, half * .86, 124),
       _line(const Color(0xE6FFFFFF), 2.2),
     );
 
@@ -695,7 +583,7 @@ extension _People on StallPainter {
       // 먹는 손은 여섯 장면을 돌려 쓴다.
       final phase = (c.ate * 7 / (math.pi * 2) * 6).floor() % 6;
       _c.save();
-      _c.translate(x, 2);
+      _c.translate(x, 3.5);
       _sheet(
         ('eat', _Cast.of(c).skin, c.order.soup),
         const Rect.fromLTRB(-20, 80, 24, 116),
@@ -720,8 +608,8 @@ extension _People on StallPainter {
       _spriteSoon(
         _partKey(c, look),
         look == _Look.rear || look == _Look.body
-            ? const Rect.fromLTRB(-29, 41, 29, 118)
-            : const Rect.fromLTRB(-29, 41, 29, 116),
+            ? const Rect.fromLTRB(-34, 38, 34, 118)
+            : const Rect.fromLTRB(-34, 38, 34, 118),
         () {
           switch (look) {
             case _Look.rear:
@@ -730,7 +618,8 @@ extension _People on StallPainter {
               final half = c.kind == Kind.rude
                   ? 22.0
                   : const [18.5, 20.0, 19.0][c.look % 3];
-              _c.translate(0, 2);
+              _c.translate(0, 5);
+              _c.scale(.86, 1);
               _body(c, half, _Cast.of(c).skin);
             default:
               _head(
