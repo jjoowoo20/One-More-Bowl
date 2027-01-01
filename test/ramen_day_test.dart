@@ -1,6 +1,9 @@
 import 'dart:math';
+import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ramen/art/guest_outlines.dart';
+import 'package:ramen/art/guests.dart';
 import 'package:ramen/game/balance.dart';
 import 'package:ramen/game/chapters.dart';
 import 'package:ramen/game/gear.dart';
@@ -497,5 +500,14 @@ void main() {
     }
     expect(seen.length, greaterThan(4));
     expect(seen.every((i) => i >= 0 && i < Customer.looks), isTrue);
+  });
+
+  test('손님 명단과 얼굴 수, 윤곽이 맞는다', () {
+    expect(Guest.all.length, Customer.looks);
+    for (final g in Guest.all.where((g) => g.cut)) {
+      final r = guestShape(g.name).getBounds();
+      expect(r.contains(Offset(g.mouthX, g.mouthY)), isTrue, reason: g.label);
+      expect(r.bottom, closeTo(g.floor, 6), reason: g.label);
+    }
   });
 }

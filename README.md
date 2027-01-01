@@ -89,9 +89,9 @@ flutter test
 | `lib/game/snack_day.dart` | 도전 모드 요리 규칙 |
 | `lib/game/campaign.dart` | 챕터 진행, 할당, 상점, 저장 |
 | `lib/art/` | 화면 배치와 그림 |
-| `lib/art/stall_cast.dart` | 악마 손님들의 명단 (머리색, 뿔, 포즈, 표정) |
-| `lib/art/stall_demons.dart` | 악마 손님 그리기 |
-| `lib/art/portraits.dart`, `assets/customers/` | 그림 파일로 된 천사 손님과 보스 |
+| `lib/art/guests.dart` | 손님 명단 |
+| `lib/art/guest_outlines.dart` | 그림에서 손님을 오려낼 윤곽 |
+| `lib/art/portraits.dart`, `assets/customers/` | 손님과 보스 그림 |
 | `lib/screens/` | 마우스와 터치 조작 |
 | `tool/make_sounds.py` | 효과음 합성 |
 | `assets/sounds/irasshai.wav` | 직접 녹음한 "이랏샤이마세" |

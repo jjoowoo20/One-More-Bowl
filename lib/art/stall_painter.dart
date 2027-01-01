@@ -12,13 +12,14 @@ import '../game/ramen_day.dart';
 import '../game/snack_day.dart';
 import '../game/sound.dart';
 import 'fx.dart';
+import 'guest_outlines.dart';
+import 'guests.dart';
 import 'layout.dart';
 import 'portraits.dart';
 
 part 'stall_boss.dart';
-part 'stall_cast.dart';
 part 'stall_decor.dart';
-part 'stall_demons.dart';
+part 'stall_guests.dart';
 part 'stall_people.dart';
 part 'stall_snack.dart';
 part 'stall_world.dart';
@@ -157,29 +158,6 @@ class StallPainter extends CustomPainter {
     old.dispose();
   }
 
-  /// 이번 프레임에 더 구워도 되는 손님 그림 수. 나눠 구워야 끊기지 않는다.
-  int _bakesLeft = 1;
-  static int _frame = 0;
-
-  /// 구워 둔 게 있거나 이번에 구울 수 있으면 찍고 true.
-  bool _spriteSoon(
-    Object key,
-    Rect area,
-    void Function() draw, {
-    Offset at = Offset.zero,
-    bool show = true,
-  }) {
-    final had = _baked.containsKey(key);
-    if (!had && _bakesLeft <= 0) return false;
-    if (!had) _bakesLeft--;
-    _c.save();
-    _c.translate(at.dx, at.dy);
-    if (!show) _c.clipRect(Rect.zero);
-    _sheet(key, area, [draw], 0, finest: 5);
-    _c.restore();
-    return true;
-  }
-
   /// [area] 안에 그리는 [draw]를 처음 한 번만 그리고, 다음부터는 이미지로 찍는다.
   void _sprite(Object key, Rect area, void Function() draw, {Paint? paint}) =>
       _sheet(key, area, [draw], 0, paint: paint);
@@ -308,8 +286,6 @@ class StallPainter extends CustomPainter {
     canvas.translate(fx.shake.dx, fx.shake.dy);
 
     _c = canvas;
-    _frame++;
-    _bakesLeft = 1;
     // 화면 크기가 바뀌면 선명하게 다시 굽는다.
     final ratio =
         ui.PlatformDispatcher.instance.views.firstOrNull?.devicePixelRatio ?? 1;
@@ -385,7 +361,6 @@ class StallPainter extends CustomPainter {
     }
     if (game.canLeave) _homeButton();
     if (game.leaving) _leaveDialog();
-    _bakeAhead();
     canvas.restore();
   }
 
@@ -538,7 +513,7 @@ class StallPainter extends CustomPainter {
       _fill(const Color(0x55000000)),
     );
     _c.drawPath(shape, _shade(r, const [Color(0xFFFFFAF2), Color(0xFFFFF1E2)]));
-    _c.drawPath(shape, _line(_Demons._navy, 1.3));
+    _c.drawPath(shape, _line(_Guests._navy, 1.3));
     _round(r.deflate(2), 5.4, _line(const Color(0x66E2C3A0), .6));
   }
 
@@ -562,6 +537,8 @@ class StallPainter extends CustomPainter {
 
     final receipt = c.receipt;
     if (c.kind == Kind.rude) _badge('진상', r, const Color(0xFF8E2F6B));
+    if (c.kind == Kind.grandpa) _badge('깐깐', r, const Color(0xFF4A5A6E));
+    if (c.kind == Kind.drunk) _badge('취객', r, const Color(0xFF9A5A2E));
     if (c.group != null) _badge('단체', r, const Color(0xFF2F6FB0));
     if (receipt != null && c.kind == Kind.rude) {
       final soon = c.ate > Balance.eatTime * .6;
@@ -604,7 +581,7 @@ class StallPainter extends CustomPainter {
       align: .5,
     );
     // 천사는 금빛, 악마는 붉은빛 말풍선이다.
-    final holy = _Cast.of(c).portrait != null;
+    final holy = _Guests._of(c).holy;
     final accent = holy ? const Color(0xFFC07C0E) : _rose;
     final names = [if (o.scallion) '파', if (o.chashu) '차슈', if (o.egg) '계란'];
     final (toppings, color) = switch (names.length) {
@@ -814,7 +791,7 @@ class StallPainter extends CustomPainter {
       height: 10.6,
     );
     _round(r, 5.3, _fill(const Color(0xFF17122A)));
-    _round(r, 5.3, _line(_Demons._navy, 1.2));
+    _round(r, 5.3, _line(_Guests._navy, 1.2));
     _round(r.deflate(1), 4.4, _line(const Color(0x88E8DCD0), .6));
     _text(hint, 160, 106.9, size: 7.4, align: .5);
   }
@@ -1501,7 +1478,7 @@ class StallPainter extends CustomPainter {
 
     Paint edge(Color c, double w) => _line(c, w)..strokeJoin = StrokeJoin.round;
     put(edge(const Color(0xE6FFF6EA), 7));
-    put(edge(_Demons._navy, 4.4));
+    put(edge(_Guests._navy, 4.4));
     put(
       Paint()
         ..shader = ui.Gradient.linear(
@@ -1525,7 +1502,7 @@ class StallPainter extends CustomPainter {
         (24.0, 34.0, 9.0),
         (18.0, 42.0, 8.0),
       ]) {
-        final p = _Demons._strand((x, 44, x + s * dx, y, w, s * 1, 4))..close();
+        final p = _Guests._strand((x, 44, x + s * dx, y, w, s * 1, 4))..close();
         _c.drawPath(p, _line(const Color(0xE6FFF6EA), 4));
         _inked(p, const Color(0xFFFFFFFF), 1.3);
       }
@@ -1541,7 +1518,7 @@ class StallPainter extends CustomPainter {
       ..lineTo(spiceEnd + 6, 70.6)
       ..close();
     _c.drawPath(barb, _line(const Color(0xE6FFF6EA), 4));
-    _c.drawPath(tail, _line(_Demons._navy, 3.4));
+    _c.drawPath(tail, _line(_Guests._navy, 3.4));
     _inked(barb, const Color(0xFFC8203F), 1.3);
 
     // 마지막 글자 e에서 솟은 뿔
@@ -1571,7 +1548,7 @@ class StallPainter extends CustomPainter {
     _c.translate(soul.dx + 11, 20);
     _c.rotate(-.14);
     _oval(0, 0, 13, 3.6, _line(const Color(0xE6FFF6EA), 6));
-    _oval(0, 0, 13, 3.6, _line(_Demons._navy, 4));
+    _oval(0, 0, 13, 3.6, _line(_Guests._navy, 4));
     _oval(0, 0, 13, 3.6, _line(const Color(0xFFFFDF7A), 2));
     _c.restore();
   }

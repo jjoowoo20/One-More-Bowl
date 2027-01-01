@@ -13,6 +13,7 @@ abstract final class Portraits {
     'sleeper.png',
     'reader.png',
     'sunny.png',
+    'guests.webp',
     'boss_dragon.png',
     'boss_angelcat.png',
     'boss_oni.png',

@@ -1,8 +1,5 @@
 part of 'stall_painter.dart';
 
-/// 따로 구워 두는 손님의 표정.
-enum _Look { calm, blink, angry, meh, mehWide, yum, yumWide }
-
 /// 손님 그림. 빛은 오른쪽 위 등불에서 온다.
 extension _People on StallPainter {
   static const _rim = Color(0x66FFD09A);
@@ -40,44 +37,23 @@ extension _People on StallPainter {
   }
 
   void _customer(Customer c, double x, {bool running = false}) {
-    final n = c.look;
-    final rude = c.kind == Kind.rude, drunk = c.kind == Kind.drunk;
+    final guest = _Guests._of(c), drunk = c.kind == Kind.drunk;
     final eating = c.receipt != null && !running;
-    final happy = eating && c.receipt!.faults.isEmpty;
-    final angry = !eating && !running && (rude || c.patienceLeft < .3);
-    final blink = !eating && !angry && (fx.t + n * 1.37) % 3.8 < .12;
-    final wide = eating && math.sin(c.ate * 7).abs() > .5;
+    final angry =
+        !eating && !running && (c.kind == Kind.rude || c.patienceLeft < .3);
     final sway = eating
         ? math.sin(c.ate * 7) * .8
-        : math.sin(fx.t * (drunk ? 2.6 : 1.6) + n) * (drunk ? 2.2 : .4);
+        : math.sin(fx.t * (drunk ? 2.6 : 1.6) + c.look) * (drunk ? 2.2 : .4);
 
     // 아래에서 쑥 올라와 앉고, 다 먹으면 내려간다.
     final rise = running ? 1.0 : StallPainter._presence(c);
     _c.save();
-    _c.translate(0, (1 - rise) * 56);
+    _c.translate(x, (1 - rise) * 56);
     if (running) _c.translate(0, -math.sin(fx.t * 17).abs() * 7);
     _c.save();
-    _c.translate(x, 0);
-    final mood = eating
-        ? happy
-              ? (wide ? _Look.yumWide : _Look.yum)
-              : (wide ? _Look.mehWide : _Look.meh)
-        : angry
-        ? _Look.angry
-        : blink
-        ? _Look.blink
-        : _Look.calm;
-    if (!_part(c, mood, Offset(0, sway))) {
-      // 새 표정이 아직이면 이미 구운 표정으로 잠깐 버틴다.
-      for (final other in const [
-        _Look.calm,
-        _Look.yum,
-        _Look.meh,
-        _Look.angry,
-      ]) {
-        if (_baked(c, other) && _part(c, other, Offset(0, sway))) break;
-      }
-    }
+    _c.translate(0, sway);
+    _guest(guest, angry: angry);
+    _c.restore();
     if (drunk) {
       for (var i = 0; i < 3; i++) {
         final k = (fx.t * .5 + i / 3) % 1;
@@ -88,79 +64,36 @@ extension _People on StallPainter {
         );
       }
     }
-    _c.restore();
-
     if (eating) {
       // 먹는 손은 여섯 장면을 돌려 쓴다.
       final phase = (c.ate * 7 / (math.pi * 2) * 6).floor() % 6;
       _c.save();
-      _c.translate(x + _Cast.of(c).mouth, 3.5);
+      if (guest.cut) {
+        // 얼굴이 낮게 있어서 그릇을 작게 입 밑에 둔다.
+        const k = _Guests._cutScale;
+        _c.translate(
+          (guest.mouthX - guest.centre) * k,
+          _Guests._cutFloor - (guest.floor - guest.mouthY) * k,
+        );
+        _c.scale(.7);
+        _c.translate(0, -86);
+      } else {
+        _c.translate(guest.mouthX, guest.mouthY - 85.5);
+      }
       _sheet(
-        ('eat', _Cast.of(c).skin, c.order.soup),
+        ('eat', c.order.soup),
         const Rect.fromLTRB(-20, 80, 24, 116),
-        [for (var i = 0; i < 6; i++) () => _eating(c, 0, _Cast.of(c).skin, i)],
+        [for (var i = 0; i < 6; i++) () => _eating(c, 0, _hand, i)],
         phase,
         finest: 5,
       );
       _c.restore();
-      _steam(x, 99);
+      _steam(0, 99);
     }
     _c.restore();
   }
 
-  static Object _partKey(Customer c, _Look look) =>
-      (look, _Cast.of(c), c.kind == Kind.student);
-
-  static bool _baked(Customer c, _Look look) =>
-      _Cast.of(c).portrait != null ||
-      StallPainter._baked.containsKey(_partKey(c, look));
-
-  /// 손님을 한 표정으로 찍는다. 이번 프레임에 못 구우면 false.
-  bool _part(Customer c, _Look look, Offset at, {bool show = true}) {
-    final k = _Cast.of(c), name = k.portrait;
-    if (name != null) {
-      final image = Portraits.images[name];
-      if (image == null) return false;
-      if (!show) return true;
-      _c.save();
-      _c.translate(at.dx, at.dy);
-      _portrait(k, image, angry: look == _Look.angry);
-      _c.restore();
-      return true;
-    }
-    return _spriteSoon(
-      _partKey(c, look),
-      const Rect.fromLTRB(-46, 38, 46, 118),
-      () => _demon(
-        _Cast.of(c),
-        student: c.kind == Kind.student,
-        eating: look.index >= _Look.meh.index,
-        happy: look == _Look.yum || look == _Look.yumWide,
-        angry: look == _Look.angry,
-        blink: look == _Look.blink,
-        wide: look == _Look.mehWide || look == _Look.yumWide,
-      ),
-      at: at,
-      show: show,
-    );
-  }
-
-  /// 한가한 프레임에 곧 쓸 표정을 미리 굽는다.
-  void _bakeAhead() {
-    if (_bakesLeft <= 0 || StallPainter._frame % 6 != 0) return;
-    for (final c in _seats.nonNulls) {
-      for (final look in [
-        if (c.receipt == null) ...[
-          _Look.blink,
-          if (c.patienceLeft < .6) _Look.angry,
-        ],
-      ]) {
-        if (_baked(c, look)) continue;
-        _part(c, look, Offset.zero, show: false);
-        return;
-      }
-    }
-  }
+  static const _hand = Color(0xFFFFEDE2);
 
   // ---- 먹는 모습
 
@@ -184,7 +117,7 @@ extension _People on StallPainter {
       ..cubicTo(7, 112, 13, 107, 14, 99)
       ..close();
     _solid(side, const Color(0xFFD14A33));
-    _c.drawPath(side, _line(_Demons._navy, 1));
+    _c.drawPath(side, _line(_Guests._navy, 1));
     _c.save();
     _c.clipPath(side);
     for (var i = -2; i <= 2; i++) {
@@ -203,7 +136,7 @@ extension _People on StallPainter {
       2,
       _fill(StallPainter._soupColors(c.order.soup).first),
     );
-    _oval(0, 99, 14, 2.7, _line(_Demons._navy, .9));
+    _oval(0, 99, 14, 2.7, _line(_Guests._navy, .9));
     _ring(-5, 99.2, 1, .7);
     _ring(-2, 99.8, 0, .7);
     for (final d in [0.0, 2.1]) {
@@ -223,7 +156,7 @@ extension _People on StallPainter {
         ),
       );
     _solid(left, skin);
-    _c.drawPath(left, _line(_Demons._navy, 1));
+    _c.drawPath(left, _line(_Guests._navy, 1));
     for (var i = 0; i < 3; i++) {
       _c.drawLine(
         Offset(-11.6 + i * 1.1, 103.2 + i * 1.3),
@@ -240,7 +173,7 @@ extension _People on StallPainter {
         ),
       );
     _solid(right, skin);
-    _c.drawPath(right, _line(_Demons._navy, 1));
+    _c.drawPath(right, _line(_Guests._navy, 1));
     for (var i = 0; i < 3; i++) {
       _c.drawLine(
         Offset(13.6, 89.8 + i * 1.3 + lift),
