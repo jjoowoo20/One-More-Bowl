@@ -31,11 +31,13 @@ void main() {
   test('할당을 내고 남은 돈으로 장비를 사면 다음 날 적용된다', () {
     final g = Campaign()..newGame();
     finishDay(g, first + 50000);
-    expect((g.stage, g.money), (Stage.night, 50000));
+    final bonus = g.day.timeBonus;
+    expect((g.stage, g.money), (Stage.night, 50000 + bonus));
+    g.money = 50000;
     g.buy(Gear.pot);
     g.buy(Gear.pot);
     g.buy(Gear.chair);
-    expect((g.money, g.gear.join()), (10000, 'Gear.pot'));
+    expect((g.money, g.gear.join()), (50000 - Balance.potCost, 'Gear.pot'));
     g.nextDay();
     expect((g.number, g.day.pots.length, g.day.seats.length), (2, 2, 3));
   });
@@ -53,10 +55,31 @@ void main() {
     expect(g.stage, Stage.night);
   });
 
+  test('할당을 채우는 순간 문을 닫고 남은 시간만큼 더 받는다', () {
+    final g = Campaign()..newGame();
+    while (g.day.time < 50) {
+      g.tick(.1);
+    }
+    g.day.money = first;
+    g.tick(.1);
+    expect(g.day.finished, true);
+    final left = Balance.dayLength - g.day.time;
+    expect(g.day.timeBonus, closeTo(left * Balance.earlyPerSecond, 100));
+    expect(g.stage, Stage.day);
+    final time = g.day.time;
+    for (var i = 0; i < 30; i++) {
+      g.tick(.1);
+    }
+    expect((g.stage, g.day.time), (Stage.night, time));
+  });
+
   test('마지막 날까지 채우면 이긴다', () {
     final g = Campaign(startDay: 7)..newGame();
     finishDay(g, Balance.quotas.last + 30000);
-    expect((g.stage, g.money, g.canResume), (Stage.ending, 30000, false));
+    expect(
+      (g.stage, g.money, g.canResume),
+      (Stage.ending, 30000 + g.day.timeBonus, false),
+    );
   });
 
   test('의자를 사면 자리가 넷이고 손님이 더 온다', () {
@@ -67,14 +90,15 @@ void main() {
       ..nextDay();
     expect(g.day.seats.length, 4);
     finishDay(g, 0);
-    // 11.5초마다 16명, 거기에 진상 한 명과 단체 세 명.
-    expect(g.day.lost, 20);
+    // 11.5초마다 11명, 거기에 진상 한 명과 단체 세 명.
+    expect(g.day.lost, 15);
   });
 
   test('껐다 켜도 밤부터 이어진다', () async {
     final slot = MemorySlot();
     final g = Campaign(slot: slot)..newGame();
     finishDay(g, first + 50000);
+    g.money = 50000;
     g.buy(Gear.warmBowl);
     final again = Campaign(slot: slot);
     await again.load();
@@ -82,7 +106,7 @@ void main() {
     again.resume();
     expect(
       (again.stage, again.number, again.money, again.gear.join()),
-      (Stage.night, 1, 20000, 'Gear.warmBowl'),
+      (Stage.night, 1, 50000 - Balance.warmBowlCost, 'Gear.warmBowl'),
     );
   });
 

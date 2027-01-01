@@ -1335,7 +1335,7 @@ class StallPainter extends CustomPainter {
 
     final left = day.timeLeft.ceil();
     final hurry = left <= 30;
-    final label = day.closing
+    final label = day.closing || day.finished
         ? '영업 끝!'
         : '${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}';
     final w = _width(label, 8.5);
@@ -1501,8 +1501,8 @@ class StallPainter extends CustomPainter {
         align: .5,
       );
       _text(
-        '실수  면 ${n(Fault.noodle)} · 육수 ${n(Fault.broth)} · '
-        '토핑 ${n(Fault.topping)}',
+        '시간 보너스 ${won(day.timeBonus)} · 실수  면 ${n(Fault.noodle)}'
+        ' · 육수 ${n(Fault.broth)} · 토핑 ${n(Fault.topping)}',
         160,
         47.5,
         size: 7.5,

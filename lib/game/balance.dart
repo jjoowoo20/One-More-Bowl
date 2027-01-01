@@ -1,39 +1,42 @@
 /// 직접 해 보면서 고칠 숫자는 전부 여기에 있다. 시간은 초, 돈은 원.
 abstract final class Balance {
   // 하루
-  static const dayLength = 180.0;
+  static const dayLength = 120.0;
+
+  /// 시간이 끝나고도 앉은 손님을 받아 주는 시간.
+  static const overtime = 15.0;
   static const arrivalEvery = 13.0;
   static const seats = 3;
   static const lastDay = 7;
 
   // 손님
-  static const patience = 34.0;
+  static const patience = 52.0;
 
   /// 하루가 지날수록 손님들의 참을성이 이만큼씩 준다.
-  static const patienceDrop = 0.03;
+  static const patienceDrop = 0.02;
   static const eatTime = 8.0;
 
   // 면
   static const firmTime = 3.5;
   static const normalTime = 5.5;
-  static const cookSlack = 0.5;
+  static const cookSlack = 0.7;
   static const shakesNeeded = 3;
 
   /// 이만큼(화면 칸) 움직여야 한 번 흔든 것으로 친다.
   static const shakeTravel = 8.0;
 
   /// 그릇에 담은 면은 이 시간이 지나면 분다.
-  static const soggyAfter = 10.0;
+  static const soggyAfter = 14.0;
   static const soggyAfterWarm = 25.0;
 
   // 차슈. 한 면을 이 사이만큼 구우면 잘 익은 것.
-  static const meatFrom = 3.0;
-  static const meatTo = 6.0;
+  static const meatFrom = 2.5;
+  static const meatTo = 6.5;
 
   // 육수. 그릇이 가득 차면 1.
   static const pourPerSecond = 0.4;
   static const brothLine = 0.8;
-  static const brothSlack = 0.06;
+  static const brothSlack = 0.08;
 
   /// 된장을 풀면 선이 낮아진다. 먼저 붓고 나중에 풀면 넘친다.
   static const misoLine = 0.6;
@@ -58,20 +61,17 @@ abstract final class Balance {
   static const quickBonus = 500;
 
   /// 날마다 영업이 끝날 때까지 벌어야 하는 돈. 못 벌면 그날은 실패다.
-  static const quotas = [
-    70000,
-    80000,
-    90000,
-    100000,
-    110000,
-    120000,
-    135000,
-  ];
+  static const quotas = [45000, 48000, 54000, 60000, 67000, 74000, 82000];
 
   // 밤 상점
-  static const potCost = 40000;
-  static const warmBowlCost = 30000;
-  static const chairCost = 50000;
+  /// 할당을 채우면 바로 문을 닫고, 남은 시간 1초마다 이만큼 더 준다.
+  static const earlyPerSecond = 400;
+
+  /// "오늘 영업 종료!"를 보여 주는 시간.
+  static const outro = 2.4;
+  static const potCost = 27000;
+  static const warmBowlCost = 20000;
+  static const chairCost = 33000;
 
   /// 의자를 사면 손님이 조금 더 자주 오고, 편해서 더 오래 기다린다.
   static const arrivalWithChair = 11.5;
@@ -81,12 +81,12 @@ abstract final class Balance {
   static const warmTip = 1000;
 
   // 진상: 참을성이 짧고, 상을 내리쳐 옆 손님을 조급하게 하고, 먹고 튄다
-  static const rudePatience = 32.0;
-  static const mischiefEvery = 6.0;
+  static const rudePatience = 44.0;
+  static const mischiefEvery = 8.0;
 
   /// 손을 들고 나서 사고를 치기까지. 이 안에 누르면 말릴 수 있다.
   static const threatTime = 1.5;
-  static const bangHurry = 4.0;
+  static const bangHurry = 3.0;
 
   /// 엎어진 파나 빼앗긴 국자를 못 쓰는 시간.
   static const blockTime = 3.0;
@@ -94,8 +94,8 @@ abstract final class Balance {
   static const catchBonus = 3000;
 
   // 할아버지: 오래 기다려 주지만 면 익힘에 깐깐하고, 마음에 들면 팁이 후하다
-  static const grandpaPatience = 70.0;
-  static const grandpaSlack = 0.32;
+  static const grandpaPatience = 85.0;
+  static const grandpaSlack = 0.45;
   static const grandpaTip = 5000;
 
   // 취객: 기다리다 주문을 한 번 바꾼다
@@ -116,7 +116,7 @@ abstract final class Balance {
   static const askTime = 5.0;
   static const askTip = 1000;
   static const askRest = 4.0;
-  static const askAnger = 5.0;
+  static const askAnger = 3.0;
 
   /// 복고양이로 손님을 부르고 다시 부를 수 있을 때까지.
   static const catRest = 14.0;

@@ -58,7 +58,7 @@ class _StallScreenState extends State<StallScreen>
       // 창이 가려졌다 돌아와도 그동안의 시간은 흐르지 않는다.
       _game.tick(math.min(dt, .1) * widget.speed);
       _fx.tick(math.min(dt, .1), _game);
-      if (_game.stage != Stage.day) _hand.held = Held.nothing;
+      if (_game.stage != Stage.day || _day.finished) _hand.held = Held.nothing;
       _frame.value++;
     })..start();
   }
@@ -88,6 +88,7 @@ class _StallScreenState extends State<StallScreen>
       return;
     }
     if (_game.stage != Stage.day) return _menu(at);
+    if (_day.finished) return;
     if (Stall.fever.contains(at)) {
       _day.startFever();
       return;

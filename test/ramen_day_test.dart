@@ -85,7 +85,7 @@ void main() {
     expect(day.lost, 1);
   });
 
-  test('다 맞게 내면 첫날 손님 14명에게서 보너스까지 받는다', () {
+  test('다 맞게 내면 첫날 손님 10명에게서 보너스까지 받는다', () {
     final day = open();
     while (day.phase == Phase.open) {
       day.tick(.05);
@@ -96,14 +96,14 @@ void main() {
         expect(day.serve(i), true);
       }
     }
-    expect((day.served, day.lost, day.money), (14, 0, 174500));
+    expect((day.served, day.lost, day.money), (10, 0, 122500));
   });
 
   test('아무것도 안 해도 하루는 끝나고 손님 수가 맞는다', () {
     final day = open();
     pass(day, 230);
     expect(day.phase, Phase.over);
-    expect((day.served, day.lost, day.money), (0, 14, 0));
+    expect((day.served, day.lost, day.money), (0, 10, 0));
   });
 
   test('면이 든 그릇에 또 담으면 솥으로 돌아간다', () {
@@ -153,7 +153,7 @@ void main() {
   });
 
   test('곱빼기는 면을 두 번 넣고, 넣으면 익은 정도가 반으로 준다', () {
-    final day = RamenDay(rules: const DayRules(number: 2), random: Random(1));
+    final day = RamenDay(rules: const DayRules(number: 3), random: Random(1));
     day.addNoodles(0);
     pass(day, 2);
     expect(day.addNoodles(0), true);
@@ -171,17 +171,17 @@ void main() {
     expect(day.addNoodles(0), false);
   });
 
-  test('3일차부터 면이 불고, 보온 그릇이면 더 버틴다', () {
+  test('6일차부터 면이 불고, 보온 그릇이면 더 버틴다', () {
     for (final (number, warm, soggy) in [
-      (2, false, false),
-      (3, false, true),
-      (3, true, false),
+      (5, false, false),
+      (6, false, true),
+      (6, true, false),
     ]) {
       final day = RamenDay(
         rules: DayRules(number: number, warmBowl: warm),
       );
       day.bowl.cooked = 6;
-      pass(day, 12);
+      pass(day, Balance.soggyAfter + 2);
       expect(day.bowl.soggy, soggy, reason: '$number일차 보온 $warm');
     }
   });
@@ -375,8 +375,8 @@ void main() {
       return c.receipt!;
     }
 
-    expect(serve(3.9, Kind.office).paid, 10000);
-    expect(serve(3.9, Kind.grandpa).faults, {Fault.noodle});
+    expect(serve(4.0, Kind.office).paid, 10000);
+    expect(serve(4.0, Kind.grandpa).faults, {Fault.noodle});
     expect(serve(3.7, Kind.grandpa).paid, 13000);
   });
 

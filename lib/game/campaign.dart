@@ -58,6 +58,7 @@ class Campaign {
   RamenDay _makeDay() => RamenDay(
     rules: DayRules(
       number: number,
+      stopAtQuota: true,
       pots: max(startingPots, gear.contains(Gear.pot) ? 2 : 1),
       chair: gear.contains(Gear.chair),
       warmBowl: gear.contains(Gear.warmBowl),

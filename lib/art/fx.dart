@@ -92,7 +92,7 @@ class Fx {
   Group? _group;
   bool _groupDone = false, _groupFailed = false;
   int _caught = 0;
-  bool _reached = false;
+  bool _finished = false;
   List<Customer?> _seats = [];
 
   Offset get shake => _shake <= 0
@@ -211,7 +211,7 @@ class Fx {
     _groupDone = day.group?.done ?? false;
     _groupFailed = day.group?.failed ?? false;
     _caught = day.caught;
-    _reached = day.reached;
+    _finished = day.finished;
   }
 
   static bool _inLine(Bowl b) => (b.broth - b.line).abs() <= Balance.brothSlack;
@@ -383,8 +383,21 @@ class Fx {
     for (final n in day.notes) {
       _note(day, n, gold, red);
     }
-    if (day.reached && !_reached) {
-      _say('할당 달성!', const Offset(160, 84), const Color(0xFFB5F09A), 24, 1.5);
+    if (day.finished && !_finished) {
+      _say(
+        '오늘 영업 종료!',
+        const Offset(160, 68),
+        const Color(0xFFB5F09A),
+        27,
+        2.3,
+      );
+      _say(
+        '남은 시간 보너스 +${won(day.timeBonus)}',
+        const Offset(160, 95),
+        gold,
+        15,
+        2.3,
+      );
       _coins(const Offset(160, 90), 16);
       sound.play('finish');
     }

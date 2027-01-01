@@ -167,6 +167,7 @@ void main() {
         for (var n = 1; n <= Balance.lastDay; n++) {
           final rules = DayRules(
             number: n,
+            stopAtQuota: true,
             pots: have.contains('pot') ? 2 : 1,
             chair: have.contains('chair'),
             warmBowl: have.contains('warm'),
@@ -192,7 +193,7 @@ void main() {
       ];
       // ignore: avoid_print
       print(
-        '${skill.name} ${plan.key.padRight(8)} 가운데 수입(할당 성공률) '
+        '${skill.name} ${plan.key.padRight(8)} 가운데 수입+보너스(할당 성공률) '
         '${cells.join(' ')} | 지갑 '
         '${[for (final w in wallets) man(w / runs)].join(' ')}',
       );

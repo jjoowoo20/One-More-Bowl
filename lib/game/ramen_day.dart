@@ -19,7 +19,11 @@ class DayRules {
     this.chair = false,
     this.warmBowl = false,
     this.surprises = true,
+    this.stopAtQuota = false,
   });
+
+  /// 할당을 채우는 순간 영업을 끝낼지.
+  final bool stopAtQuota;
 
   /// 진상과 단체 손님이 오는지.
   final bool surprises;
@@ -29,10 +33,10 @@ class DayRules {
   final bool chair, warmBowl;
 
   bool get chashu => number >= 2;
-  bool get students => number >= 2;
-  bool get soggy => number >= 3;
+  bool get students => number >= 3;
+  bool get soggy => number >= 6;
   bool get egg => number >= 3;
-  bool get grandpas => number >= 3;
+  bool get grandpas => number >= 4;
   bool get miso => number >= 4;
   bool get rainy => number == 5;
   bool get drunks => number >= 6;
@@ -50,11 +54,11 @@ class DayRules {
   /// 그날 새로 나오는 것.
   static String headline(int number) => switch (number) {
     1 => '돈코츠와 쇼유 개시!',
-    2 => '차슈와 배고픈 학생들',
-    3 => '계란, 깐깐한 할아버지',
-    4 => '미소 라멘 개시!',
+    2 => '차슈 굽기 시작!',
+    3 => '계란과 배고픈 학생들',
+    4 => '미소 라멘, 깐깐한 할아버지',
     5 => '비 오는 날, 팁 두 배',
-    6 => '취객 주의!',
+    6 => '취객 주의! 면도 분다',
     _ => '마지막 날, 손님 폭주!',
   };
 
@@ -410,15 +414,17 @@ class RamenDay {
   int caught = 0, escaped = 0;
 
   void _plan() {
-    final early = 42 + _random.nextDouble() * 14;
-    final late = 128 + _random.nextDouble() * 20;
+    // 하루 길이가 바뀌어도 같은 무렵에 오도록 비율로 정한다.
+    double around(double from, double to) =>
+        Balance.dayLength * (from + _random.nextDouble() * (to - from));
+    final early = around(.23, .31), late = around(.71, .82);
     if (rules.number >= 4) {
       _rudeAt.addAll([early, late]);
     } else {
       _rudeAt.add(_random.nextBool() ? early : late);
     }
-    _groupAt.add(74 + _random.nextDouble() * 30);
-    if (rules.rush) _groupAt.add(135 + _random.nextDouble() * 10);
+    _groupAt.add(around(.41, .58));
+    if (rules.rush) _groupAt.add(around(.75, .8));
   }
 
   void _surprise() {
@@ -450,6 +456,21 @@ class RamenDay {
   int gauge = 0;
 
   bool get reached => money >= rules.quota;
+
+  /// 할당을 채워 문을 닫는 중인지와, 일찍 닫아 받은 돈.
+  bool finished = false;
+  int timeBonus = 0;
+  double _outro = 0;
+
+  void _finish() {
+    finished = true;
+    timeBonus = (timeLeft * Balance.earlyPerSecond / 100).round() * 100;
+    money += timeBonus;
+    pouring = false;
+    strainer = null;
+    meat = null;
+    runner = null;
+  }
 
   void _listen(Customer c, int seat, double dt) {
     final askAt = c.askAt;
@@ -554,6 +575,12 @@ class RamenDay {
 
   void tick(double dt) {
     if (phase != Phase.open) return;
+    if (finished) {
+      _outro += dt;
+      if (_outro >= Balance.outro) phase = Phase.over;
+      return;
+    }
+    if (rules.stopAtQuota && reached) return _finish();
     time += dt;
 
     for (var i = 0; i < pots.length; i++) {
@@ -623,6 +650,15 @@ class RamenDay {
     if (closing) {
       line.forEach(_lose);
       line.clear();
+      if (time >= Balance.dayLength + Balance.overtime) {
+        for (var i = 0; i < seats.length; i++) {
+          final c = seats[i];
+          if (c != null && c.receipt == null) {
+            _lose(c);
+            seats[i] = null;
+          }
+        }
+      }
       if (runner == null && seats.every((c) => c == null)) {
         phase = Phase.over;
         pouring = false;
@@ -783,6 +819,7 @@ class RamenDay {
   }
 
   bool serve(int seat) {
+    if (finished) return false;
     final c = seats[seat];
     if (c == null || c.receipt != null || bowl.cooked == null) return false;
     final receipt = c.receipt = _reward(
@@ -843,6 +880,7 @@ class RamenDay {
 
   /// 지금 할 일 한 줄.
   String get hint {
+    if (finished) return '할당을 다 채웠다! 문 닫는 중…';
     if (runner != null) return '먹튀다! 도망가는 손님을 눌러서 잡아라!';
     if (seats.any((c) => c?.plan != null)) return '진상이 사고 치려 한다! 눌러서 말려라!';
     final s = strainer;
