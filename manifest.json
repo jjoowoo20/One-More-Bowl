@@ -1,12 +1,12 @@
 {
-    "name": "ramen",
-    "short_name": "ramen",
+    "name": "한 그릇만 더",
+    "short_name": "한 그릇만 더",
     "start_url": ".",
-    "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "display": "fullscreen",
+    "background_color": "#1A1018",
+    "theme_color": "#1A1018",
+    "description": "밤 골목 라멘 포장마차",
+    "orientation": "landscape",
     "prefer_related_applications": false,
     "icons": [
         {
