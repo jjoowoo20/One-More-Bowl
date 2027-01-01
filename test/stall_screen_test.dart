@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ramen/art/layout.dart';
 import 'package:ramen/game/balance.dart';
 import 'package:ramen/game/campaign.dart';
+import 'package:ramen/game/ramen_day.dart';
 import 'package:ramen/main.dart';
 
 void main() {
@@ -41,11 +42,14 @@ void main() {
       await lift.up();
       expect(day.bowl.drained, true);
 
-      final pour = await tester.startGesture(at(Stall.broth.center));
+      final pour = await tester.startGesture(at(Stall.pour.center));
       await wait(Balance.brothLine / Balance.pourPerSecond);
       await pour.up();
       await wait(.5);
 
+      if (order.soup == Soup.shoyu) {
+        await tester.tapAt(at(Stall.soy(miso: false).center));
+      }
       if (order.scallion) await tester.tapAt(at(Stall.scallion.center));
       await tester.dragFrom(
         at(Stall.bowl.center),

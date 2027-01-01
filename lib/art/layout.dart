@@ -22,9 +22,11 @@ abstract final class Stall {
   static Rect scallionAt({required bool egg}) =>
       egg ? const Rect.fromLTWH(256, counterTop, 32, 40) : scallion;
 
-  /// 미소가 생기면 육수 솥이 둘이 된다. 왼쪽이 쇼유.
-  static const shoyuHalf = Rect.fromLTWH(192, counterTop, 32, 66);
-  static const misoHalf = Rect.fromLTWH(224, counterTop, 32, 66);
+  /// 육수 자리 왼쪽은 돈코츠 솥, 오른쪽은 간장과 된장.
+  static const pour = Rect.fromLTWH(192, counterTop, 40, 66);
+  static Rect soy({required bool miso}) =>
+      Rect.fromLTWH(232, counterTop, 24, miso ? 33 : 66);
+  static const miso = Rect.fromLTWH(232, counterTop + 33, 24, 33);
   static const trash = Rect.fromLTWH(256, 154, 64, 26);
 
   static const button = Rect.fromLTWH(110, 138, 100, 22);
@@ -38,10 +40,16 @@ abstract final class Stall {
   static const titleSub = Rect.fromLTWH(122, 128, 70, 22);
 
   /// 동전이 빨려 들어가는 곳.
-  static const purse = Offset(268, 7);
+  static const purse = Offset(232, 7);
   static const speaker = Rect.fromLTWH(38, 0, 18, 14);
-  static const leftButton = Rect.fromLTWH(48, 150, 108, 22);
-  static const rightButton = Rect.fromLTWH(164, 150, 108, 22);
+  static const fever = Rect.fromLTWH(58, 0, 58, 16);
+  static const nextButton = Rect.fromLTWH(100, 150, 120, 22);
+  static const leftButton = Rect.fromLTWH(48, 138, 108, 22);
+  static const rightButton = Rect.fromLTWH(164, 138, 108, 22);
+
+  /// 복고양이. 의자가 넷이면 오른쪽 끝으로 옮긴다.
+  static double catX(int seats) => seats <= 3 ? 17 : 307;
+  static Rect cat(int seats) => Rect.fromLTWH(catX(seats) - 15, 76, 32, 36);
   static Rect shopRow(int i) => Rect.fromLTWH(30, 68.0 + 26 * i, 260, 23);
 
   static double seatX(int i, int count) =>

@@ -156,6 +156,13 @@ extension _Decor on StallPainter {
     final happy = fx.t - fx.lastSale < 2.5;
     final wave = math.sin(fx.t * (happy ? 13 : 2.6));
     const fur = Color(0xFFFFF6E8), shade = Color(0xFFE6D2BC);
+    if (day.catRest <= 0 && !day.closing) {
+      _glow(
+        Offset(x, y - 14),
+        24,
+        Color.fromRGBO(255, 210, 122, .3 + .2 * math.sin(fx.t * 4)),
+      );
+    }
     _oval(x, y, 11, 2, _fill(const Color(0x66000000)));
     final body = Rect.fromCenter(
       center: const Offset(0, 0) + Offset(x, y - 8),
@@ -312,7 +319,7 @@ extension _Decor on StallPainter {
   void _comboBadge() {
     final pop = 1 + .5 * math.exp(-(fx.t - fx.lastCombo) * 6);
     _c.save();
-    _c.translate(228, 6.8);
+    _c.translate(205, 6.8);
     _c.scale(pop);
     const r = Rect.fromLTWH(-19, -5.2, 38, 10.4);
     _glow(Offset.zero, 24, const Color(0x66FF9A40));
@@ -353,6 +360,52 @@ extension _Decor on StallPainter {
         );
       }
     }
+  }
+
+  /// 간장병과 된장 단지.
+  void _sauces() {
+    final miso = day.rules.miso;
+    final y = miso ? 127.0 : 139.0;
+    final k = miso ? .78 : 1.1;
+    _c.save();
+    _c.translate(244, y);
+    _c.scale(k);
+    _oval(0, 23, 8, 2, _fill(const Color(0x66000000)));
+    final bottle = Path()
+      ..moveTo(-2, 1)
+      ..lineTo(2, 1)
+      ..lineTo(2.3, 5)
+      ..quadraticBezierTo(7, 7, 7, 12)
+      ..lineTo(7, 23)
+      ..lineTo(-7, 23)
+      ..lineTo(-7, 12)
+      ..quadraticBezierTo(-7, 7, -2.3, 5)
+      ..close();
+    _c.drawPath(
+      bottle,
+      _shade(const Rect.fromLTWH(-7, 1, 14, 22), const [
+        Color(0xFF7A3A22),
+        Color(0xFF2A120D),
+      ], across: true),
+    );
+    _round(const Rect.fromLTWH(-3, -2.4, 6, 4), 1.2, _fill(_red));
+    _round(const Rect.fromLTWH(-5.4, 12, 10.8, 7.5), 1, _fill(_paper));
+    _oval(0, 15.7, 2.4, 2.4, _fill(_red));
+    _c.restore();
+    if (!miso) return;
+    const jar = Rect.fromLTWH(235.5, 162, 17, 13);
+    _round(
+      jar,
+      4,
+      _shade(jar, const [Color(0xFF9C6A42), Color(0xFF4E2E1C)], across: true),
+    );
+    _oval(244, 162, 8.5, 2.9, _fill(const Color(0xFFD9A066)));
+    _oval(244, 162, 7, 2.1, _fill(const Color(0xFFC07A26)));
+    _c.drawLine(
+      const Offset(246, 162),
+      const Offset(251, 155),
+      _line(const Color(0xFFE2B47C), 1.6),
+    );
   }
 
   void _eggHalf(double x, double y, double k) {
@@ -440,6 +493,155 @@ extension _Decor on StallPainter {
         _line(Color.fromRGBO(255, 190, 210, 1 - k), .8),
       );
     }
+  }
+
+  // ---- 손님과 주고받기
+
+  /// 진상이 사고 치기 직전이거나, 손님이 부탁할 때 머리 옆에 뜬다.
+  void _calls(Customer c, double x) {
+    if (c.plan != null) {
+      final k = (c.threat / Balance.threatTime).clamp(0.0, 1.0);
+      final beat = .5 + .5 * math.sin(fx.t * 20);
+      final at = Offset(x, 77);
+      _c.drawCircle(
+        at,
+        20 + k * 16,
+        _line(Color.fromRGBO(255, 80, 50, .5 + .5 * beat), 2.4),
+      );
+      final sign = Offset(x + 20, 66);
+      _c.drawCircle(sign, 9 + beat, _fill(_red));
+      _c.drawCircle(sign, 9 + beat, _line(_paper, 1));
+      switch (c.plan!) {
+        case Mischief.leek:
+          _ring(sign.dx - 2, sign.dy - 1, 1, 1.5);
+          _ring(sign.dx + 2.4, sign.dy + 1.6, 2, 1.5);
+        case Mischief.ladle:
+          _c.drawLine(
+            sign + const Offset(1, 1),
+            sign + const Offset(4, -5),
+            _line(_paper, 1.5),
+          );
+          _c.drawArc(
+            Rect.fromCenter(
+              center: sign + const Offset(-1, 1),
+              width: 8,
+              height: 7,
+            ),
+            0,
+            math.pi,
+            true,
+            _fill(_paper),
+          );
+        case Mischief.bang:
+          _text('!', sign.dx, sign.dy - 7.4, size: 12, align: .5);
+      }
+      return;
+    }
+    final ask = c.ask;
+    if (ask == null) return;
+    final k = c.askLeft / Balance.askTime;
+    final bob = math.sin(fx.t * 6) * 1.2;
+    final at = Offset(x - 21, 68 + bob);
+    _glow(at, 17, const Color(0x8890D8FF));
+    _c.drawCircle(at, 9, _fill(_paper));
+    _c.drawArc(
+      Rect.fromCircle(center: at, radius: 9),
+      -math.pi / 2,
+      math.pi * 2 * k,
+      false,
+      _line(k < .35 ? _red : const Color(0xFF4AA3DF), 1.8),
+    );
+    if (ask == Ask.water) {
+      _c.drawPath(
+        Path()
+          ..moveTo(at.dx, at.dy - 5)
+          ..quadraticBezierTo(at.dx + 5.5, at.dy + 1.5, at.dx, at.dy + 4.8)
+          ..quadraticBezierTo(at.dx - 5.5, at.dy + 1.5, at.dx, at.dy - 5)
+          ..close(),
+        _fill(const Color(0xFF4AA3DF)),
+      );
+    } else {
+      _c.drawArc(
+        Rect.fromCenter(center: at, width: 11, height: 10),
+        0,
+        math.pi,
+        true,
+        _fill(_red),
+      );
+      _oval(at.dx, at.dy, 5.5, 1.5, _fill(const Color(0xFFC9793A)));
+    }
+    _tag(ask.label, at.dx - 14, at.dy + 9.5);
+  }
+
+  /// 못 쓰게 된 자리와 남은 시간.
+  void _blocked(Rect r, double left, String label) {
+    if (left <= 0) return;
+    final inner = r.deflate(2);
+    _round(inner, 4, _fill(const Color(0xCC2A1016)));
+    _round(inner, 4, _line(_red, 1.2));
+    _text(
+      '${left.ceil()}',
+      r.center.dx,
+      r.center.dy - 13,
+      size: 18,
+      color: _orange,
+      align: .5,
+    );
+    _text(label, r.center.dx, r.center.dy + 7, size: 6.5, align: .5);
+  }
+
+  void _feverGauge() {
+    const r = Rect.fromLTWH(60, 1.6, 54, 10.6);
+    final hot = day.fever > 0, full = day.gauge >= Balance.feverNeed;
+    final k = hot
+        ? day.fever / Balance.feverTime
+        : day.gauge / Balance.feverNeed;
+    final beat = .5 + .5 * math.sin(fx.t * 9);
+    if (hot || full) {
+      _glow(r.center, 36, Color.fromRGBO(255, 130, 50, .4 + .4 * beat));
+    }
+    _round(r, 5.3, _fill(const Color(0xFF3B2630)));
+    if (k > 0) {
+      final f = Rect.fromLTWH(
+        r.left,
+        r.top,
+        math.max(10.6, r.width * k),
+        r.height,
+      );
+      _round(f, 5.3, _shade(f, const [Color(0xFFFFB84A), Color(0xFFF0562E)]));
+    }
+    _round(
+      r,
+      5.3,
+      _line(full ? _paper : const Color(0x66FFD9A0), full ? 1 : .6),
+    );
+    _text(
+      hot
+          ? '피버!'
+          : full
+          ? '눌러서 피버!'
+          : '피버 ${day.gauge}/${Balance.feverNeed}',
+      r.center.dx,
+      r.top + .5,
+      size: 7.5,
+      align: .5,
+    );
+  }
+
+  /// 피버 동안 화면 가장자리가 달아오른다.
+  void _feverEdge() {
+    if (day.fever <= 0) return;
+    final a = (.35 + .2 * math.sin(fx.t * 8)) * math.min(1, day.fever);
+    const all = Rect.fromLTWH(0, 14, 320, 166);
+    _c.drawRect(
+      all,
+      Paint()
+        ..shader = RadialGradient(
+          radius: 1,
+          colors: [const Color(0x00FF7A30), Color.fromRGBO(255, 110, 40, a)],
+          stops: const [.55, 1],
+        ).createShader(all),
+    );
   }
 
   // ---- 돌발 손님
@@ -591,11 +793,9 @@ extension _Decor on StallPainter {
         for (final r in [
           Stall.noodles(grill: grill), if (grill) Stall.grill, Stall.potArea, //
           Stall.bowl, Stall.trash, //
-          if (day.rules.miso) ...[
-            Stall.shoyuHalf,
-            Stall.misoHalf,
-          ] else
-            Stall.broth,
+          Stall.pour,
+          Stall.soy(miso: day.rules.miso),
+          if (day.rules.miso) Stall.miso,
           Stall.scallionAt(egg: day.rules.egg), if (day.rules.egg) Stall.egg,
         ]) {
           if (r.contains(hand.at)) {

@@ -19,52 +19,62 @@ void finishDay(Campaign g, int earned) {
 }
 
 void main() {
-  test('장비를 사면 돈이 줄고 다음 날 적용된다', () {
+  final first = Balance.quotas.first;
+
+  test('할당은 날마다 오르고 7일치가 있다', () {
+    expect(Balance.quotas.length, Balance.lastDay);
+    for (var i = 1; i < Balance.quotas.length; i++) {
+      expect(Balance.quotas[i], greaterThan(Balance.quotas[i - 1]));
+    }
+  });
+
+  test('할당을 내고 남은 돈으로 장비를 사면 다음 날 적용된다', () {
     final g = Campaign()..newGame();
-    finishDay(g, 100000);
-    expect((g.stage, g.money, g.debt), (Stage.night, 100000, Balance.debt));
+    finishDay(g, first + 50000);
+    expect((g.stage, g.money), (Stage.night, 50000));
     g.buy(Gear.pot);
     g.buy(Gear.pot);
     g.buy(Gear.chair);
-    expect((g.money, g.gear.join()), (40000, 'Gear.pot'));
-    g.pay();
-    expect((g.money, g.debt), (0, Balance.debt - 40000));
+    expect((g.money, g.gear.join()), (10000, 'Gear.pot'));
     g.nextDay();
     expect((g.number, g.day.pots.length, g.day.seats.length), (2, 2, 3));
-    expect(g.day.rules.chashu, true);
+  });
+
+  test('할당을 못 채우면 실패하고, 그날부터 다시 할 수 있다', () {
+    final g = Campaign(startDay: 3)
+      ..newGame()
+      ..money = 20000;
+    finishDay(g, Balance.quotas[2] - 1);
+    expect((g.stage, g.money), (Stage.failed, 20000));
+    g.retry();
+    expect((g.stage, g.number, g.day.money, g.day.time), (Stage.day, 3, 0, 0));
+    expect(g.money, 20000);
+    finishDay(g, Balance.quotas[2]);
+    expect(g.stage, Stage.night);
+  });
+
+  test('마지막 날까지 채우면 이긴다', () {
+    final g = Campaign(startDay: 7)..newGame();
+    finishDay(g, Balance.quotas.last + 30000);
+    expect((g.stage, g.money, g.canResume), (Stage.ending, 30000, false));
   });
 
   test('의자를 사면 자리가 넷이고 손님이 더 온다', () {
     final g = Campaign()
       ..newGame()
-      ..money = 80000
+      ..money = Balance.chairCost
       ..buy(Gear.chair)
       ..nextDay();
     expect(g.day.seats.length, 4);
     finishDay(g, 0);
-    // 13.5초마다 14명, 거기에 진상 한 명과 단체 세 명.
-    expect(g.day.lost, 18);
-  });
-
-  test('빚을 다 갚으면 바로 끝난다', () {
-    final g = Campaign()..newGame();
-    finishDay(g, Balance.debt + 10000);
-    g.pay();
-    expect((g.stage, g.debt, g.money), (Stage.ending, 0, 10000));
-  });
-
-  test('7일째에는 남은 돈으로 갚고, 모자라면 진다', () {
-    final g = Campaign(startDay: 7)..newGame();
-    finishDay(g, 100000);
-    expect((g.stage, g.debt), (Stage.ending, Balance.debt - 100000));
-    g.toTitle();
-    expect((g.stage, g.canResume), (Stage.title, false));
+    // 11.5초마다 16명, 거기에 진상 한 명과 단체 세 명.
+    expect(g.day.lost, 20);
   });
 
   test('껐다 켜도 밤부터 이어진다', () async {
     final slot = MemorySlot();
     final g = Campaign(slot: slot)..newGame();
-    finishDay(g, 100000);
+    finishDay(g, first + 50000);
     g.buy(Gear.warmBowl);
     final again = Campaign(slot: slot);
     await again.load();
@@ -72,7 +82,7 @@ void main() {
     again.resume();
     expect(
       (again.stage, again.number, again.money, again.gear.join()),
-      (Stage.night, 1, 60000, 'Gear.warmBowl'),
+      (Stage.night, 1, 20000, 'Gear.warmBowl'),
     );
   });
 

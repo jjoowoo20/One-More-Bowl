@@ -83,15 +83,16 @@ class Fx {
   Bowl? _bowl;
   bool _hadNoodles = false, _hadLeek = false, _hadMeat = false;
   bool _hadEgg = false;
+  Soup _soup = Soup.tonkotsu;
   final _orders = Expando<Order>();
-  int _side = 0, _shakes = 0, _gear = 0, _debt = 0;
+  int _side = 0, _shakes = 0, _gear = 0;
   bool _meatReady = false, _burnt = false, _filled = false, _last30 = false;
   List<bool> _ready = [];
-  final _bangs = Expando<int>();
   Runner? _runner;
   Group? _group;
   bool _groupDone = false, _groupFailed = false;
   int _caught = 0;
+  bool _reached = false;
   List<Customer?> _seats = [];
 
   Offset get shake => _shake <= 0
@@ -150,14 +151,13 @@ class Fx {
         : shown + (target - shown) * math.min(1, dt * 5);
 
     if (_stage != null && _stage != game.stage) {
-      sound.play(
-        game.stage == Stage.night || game.stage == Stage.ending
-            ? 'finish'
-            : 'click',
-      );
+      sound.play(switch (game.stage) {
+        Stage.night || Stage.ending => 'finish',
+        Stage.failed => 'bad',
+        _ => 'click',
+      });
     }
-    if (_stage == Stage.night &&
-        (game.gear.length > _gear || game.debt < _debt)) {
+    if (_stage == Stage.night && game.gear.length > _gear) {
       sound.play('coin');
     }
     if (game.stage == Stage.day && _day == day) _watch(day);
@@ -165,10 +165,17 @@ class Fx {
     if (open && _day != day || open && _stage == Stage.title) {
       _say(
         DayRules.headline(day.rules.number),
-        const Offset(160, 84),
+        const Offset(160, 66),
+        const Color(0xFFFFF4E0),
+        16,
+        2.6,
+      );
+      _say(
+        '오늘 할당 ${won(day.rules.quota)}',
+        const Offset(160, 92),
         const Color(0xFFFFD27A),
-        19,
-        2.2,
+        20,
+        2.6,
       );
       sound.play('group');
     }
@@ -178,7 +185,7 @@ class Fx {
 
     _stage = game.stage;
     _gear = game.gear.length;
-    _debt = game.debt;
+    day.notes.clear();
     _remember(day);
   }
 
@@ -190,6 +197,7 @@ class Fx {
     _hadLeek = b.scallion;
     _hadMeat = b.chashu != null;
     _hadEgg = b.egg;
+    _soup = b.soup;
     _filled = _inLine(b);
     _side = day.grill?.down ?? 0;
     _meatReady = _sideReady(day.grill);
@@ -203,6 +211,7 @@ class Fx {
     _groupDone = day.group?.done ?? false;
     _groupFailed = day.group?.failed ?? false;
     _caught = day.caught;
+    _reached = day.reached;
   }
 
   static bool _inLine(Bowl b) => (b.broth - b.line).abs() <= Balance.brothSlack;
@@ -216,7 +225,7 @@ class Fx {
 
   void _watch(RamenDay day) {
     const gold = Color(0xFFFFD27A), water = Color(0xFFBCE3E6);
-    const soup = Color(0xFFD98A45), red = Color(0xFFFF6A50);
+    const soup = Color(0xFFF2DDB4), red = Color(0xFFFF6A50);
     const green = Color(0xFFB5F09A);
 
     for (var i = 0; i < day.pots.length; i++) {
@@ -291,6 +300,35 @@ class Fx {
         _say('턱!', rim - const Offset(0, 20), gold);
         sound.play('tap');
       }
+      if (b.soup != _soup) {
+        final miso = b.soup == Soup.miso;
+        final color = Color(miso ? 0xFFD98A2E : 0xFF7A3E1C);
+        for (var i = 0; i < 16; i++) {
+          sparks.add(
+            Spark(
+              SparkKind.drop,
+              Offset(244, miso ? 158 : 132),
+              Offset(-46 + _spread(16), -44 + _spread(14)),
+              .34,
+              delay: i * .012,
+              to: rim + Offset(_spread(18), 4),
+              color: color,
+            ),
+          );
+        }
+        _bowlHit = t + .3;
+        _say(
+          b.soup == Soup.mixed
+              ? '앗, 섞였다!'
+              : miso
+              ? '된장 풀기!'
+              : '간장 쪼르륵~',
+          const Offset(200, 98),
+          b.soup == Soup.mixed ? red : gold,
+          14,
+        );
+        sound.play(b.soup == Soup.mixed ? 'bad' : 'swish');
+      }
       if (b.egg && !_hadEgg) {
         _bowlHit = t;
         _splash(rim, const Color(0xFFFFC04A), 12);
@@ -318,18 +356,17 @@ class Fx {
         sound.play('bad');
       }
       if (c == null) continue;
-      if (c != before) sound.play('bell');
+      if (c != before) {
+        sound
+          ..play('bell')
+          ..welcome();
+        _say('이랏샤이마세!', at + const Offset(0, 26), gold, 11);
+      }
       final asked = _orders[c];
       _orders[c] = c.order;
       if (asked != null && asked != c.order && c.receipt == null) {
         _say('딸꾹! 바꿀래~', at + const Offset(0, 20), const Color(0xFFFFB0C8), 15);
         sound.play('hic');
-      }
-      if (c.bangs > (_bangs[c] ?? 0)) {
-        _bangs[c] = c.bangs;
-        _say('빨리 안 줘?!', at + const Offset(0, 20), red, 15);
-        _shake = .35;
-        sound.play('bang');
       }
       final r = c.receipt;
       if (r == null || _seen[r] == true) continue;
@@ -343,10 +380,71 @@ class Fx {
     }
 
     _surprises(day, gold, red);
+    for (final n in day.notes) {
+      _note(day, n, gold, red);
+    }
+    if (day.reached && !_reached) {
+      _say('할당 달성!', const Offset(160, 84), const Color(0xFFB5F09A), 24, 1.5);
+      _coins(const Offset(160, 90), 16);
+      sound.play('finish');
+    }
 
     if (day.timeLeft <= 30 && !_last30) {
-      _say('마지막 30초!', const Offset(160, 84), red, 22);
+      _say(
+        day.reached
+            ? '마지막 30초!'
+            : '30초! ${won(day.rules.quota - day.money)} 더!',
+        const Offset(160, 84),
+        red,
+        20,
+        1.4,
+      );
       sound.play('bell');
+    }
+  }
+
+  void _note(RamenDay day, Note n, Color gold, Color red) {
+    final at = Offset(Stall.seatX(n.seat, day.seats.length), 92);
+    switch (n.kind) {
+      case NoteKind.scolded:
+        _say('아이고 죄송…', at, gold, 14);
+        sound.play('catch');
+      case NoteKind.answered:
+        _say('고마워요! +${won(Balance.askTip)}', at, gold, 13);
+        _coins(at - const Offset(0, 14), 3);
+        sound.play('coin');
+      case NoteKind.ignored:
+        _say('쳇…', at, red);
+      case NoteKind.asked:
+        sound.play('ready');
+      case NoteKind.called:
+        _say('냐옹~ 손님 와라!', Offset(Stall.catX(day.seats.length), 72), gold, 13);
+        sound.play('meow');
+      case NoteKind.fever:
+        _say('피버 타임!', const Offset(160, 84), const Color(0xFFFF9A50), 28, 1.5);
+        _shake = .3;
+        sound.play('fever');
+      case NoteKind.mischief:
+        _shake = .45;
+        final (text, name, spot) = switch (n.mischief!) {
+          Mischief.bang => ('빨리 안 줘?!', 'bang', at),
+          Mischief.leek => ('와장창! 파 엎었다!', 'crash', const Offset(250, 100)),
+          Mischief.ladle => ('국자 압수!', 'crash', const Offset(224, 104)),
+        };
+        _say(text, spot, red, 16, 1.2);
+        sound.play(name);
+        if (n.mischief != Mischief.leek) return;
+        for (var i = 0; i < 46; i++) {
+          sparks.add(
+            Spark(
+              SparkKind.leek,
+              Offset(284 + _spread(40), 134),
+              Offset(_spread(190), -20 - _random.nextDouble() * 60),
+              .9,
+              seed: i,
+            ),
+          );
+        }
     }
   }
 

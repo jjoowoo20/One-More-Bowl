@@ -26,6 +26,7 @@ RamenDay playDay(DayRules rules, Skill s, Random random) {
   var step = 0;
   final cooking = <int, (Customer, double)>{};
   Customer? inBowl;
+  final asked = Expando<bool>();
   bool slip() => random.nextDouble() < s.slip;
 
   while (day.phase == Phase.open) {
@@ -35,6 +36,27 @@ RamenDay playDay(DayRules rules, Skill s, Random random) {
       if (random.nextDouble() < s.catches) day.catchRunner();
       day.runner = null;
     }
+    for (var i = 0; i < day.seats.length; i++) {
+      final c = day.seats[i];
+      if (c == null || asked[c] == true) continue;
+      final soon =
+          c.plan != null && c.threat < .6 || c.ask != null && c.askLeft < 3;
+      if (!soon) continue;
+      if (random.nextDouble() < s.catches) {
+        day.talk(i);
+        busy += .5;
+      } else if (c.ask != null) {
+        asked[c] = true;
+      }
+    }
+    if (day.gauge >= Balance.feverNeed &&
+        day.seats.whereType<Customer>().length > 1) {
+      day.startFever();
+    }
+    if (s.slow < 1.6 && day.line.isEmpty && day.seats.contains(null)) {
+      day.callIn();
+    }
+    day.notes.clear();
     busy -= dt;
     if (busy > 0) continue;
     final waiting =
@@ -58,9 +80,13 @@ RamenDay playDay(DayRules rules, Skill s, Random random) {
       final o = inBowl.order, b = day.bowl;
       if (step == 0) {
         b
-          ..soup = slip() && rules.miso ? Soup.mixed : o.soup
+          ..soup = slip() ? Soup.mixed : o.soup
           ..broth = slip() ? 1 : o.soup.line;
-        busy = o.soup.line / Balance.pourPerSecond + .5 * s.slow;
+        busy =
+            day.ladleBlocked +
+            (o.soup == Soup.tonkotsu ? 0 : .5 * s.slow) +
+            o.soup.line / Balance.pourPerSecond +
+            .5 * s.slow;
       } else if (step == 1) {
         b
           ..scallion = slip() ? !o.scallion : o.scallion
@@ -69,8 +95,9 @@ RamenDay playDay(DayRules rules, Skill s, Random random) {
               ? (Chashu()..sides.setAll(0, [4, slip() ? 1 : 4]))
               : null;
         busy =
+            (o.scallion ? day.leekBlocked : 0) +
             ((o.scallion ? .5 : 0) + (o.egg ? .5 : 0) + (o.chashu ? 2.6 : 0)) *
-            s.slow;
+                s.slow;
       } else {
         final seat = day.seats.indexOf(inBowl);
         day.serve(seat);
@@ -105,7 +132,7 @@ RamenDay playDay(DayRules rules, Skill s, Random random) {
           .firstOrNull;
       if (target == null) break;
       day.pots[pot] = Noodles(0, target.order.portions);
-      final late = slip() ? 1.6 : random.nextDouble() * .7 * (s.slow - .6);
+      final late = slip() ? 1.2 : random.nextDouble() * .42 * (s.slow - .6);
       cooking[pot] = (target, target.order.firmness.seconds + late);
       busy = .8 * s.slow * target.order.portions;
       break;
@@ -127,51 +154,47 @@ const costs = {
 };
 
 void main() {
-  const runs = 150;
+  const runs = 200;
   String man(num v) => (v / 10000).toStringAsFixed(1);
   for (final skill in skills) {
     for (final plan in plans.entries) {
-      final days = List.filled(Balance.lastDay, 0);
-      final totals = <int>[];
-      var lost = 0, served = 0;
+      final days = [for (var n = 0; n < Balance.lastDay; n++) <int>[]];
+      final wallets = List.filled(Balance.lastDay, 0);
       for (var run = 0; run < runs; run++) {
         final random = Random(run);
         var wallet = 0;
         final want = [...plan.value], have = <String>{};
         for (var n = 1; n <= Balance.lastDay; n++) {
-          final day = playDay(
-            DayRules(
-              number: n,
-              pots: have.contains('pot') ? 2 : 1,
-              chair: have.contains('chair'),
-              warmBowl: have.contains('warm'),
-            ),
-            skill,
-            random,
+          final rules = DayRules(
+            number: n,
+            pots: have.contains('pot') ? 2 : 1,
+            chair: have.contains('chair'),
+            warmBowl: have.contains('warm'),
           );
-          days[n - 1] += day.money;
-          lost += day.lost;
-          served += day.served;
-          wallet += day.money;
-          while (n < Balance.lastDay &&
-              want.isNotEmpty &&
-              wallet >= costs[want.first]!) {
+          final money = playDay(rules, skill, random).money;
+          days[n - 1].add(money);
+          // 실패한 날은 겨우 채울 때까지 다시 했다고 친다.
+          wallet += max(0, money - rules.quota);
+          while (want.isNotEmpty && wallet >= costs[want.first]!) {
             wallet -= costs[want.first]!;
             have.add(want.removeAt(0));
           }
+          wallets[n - 1] += wallet;
         }
-        totals.add(wallet);
       }
-      totals.sort();
-      final wins = totals.where((t) => t >= Balance.debt).length;
+      final cells = [
+        for (var n = 0; n < Balance.lastDay; n++)
+          () {
+            final d = days[n]..sort();
+            final ok = d.where((m) => m >= Balance.quotas[n]).length;
+            return '${man(d[runs ~/ 2])}(${ok * 100 ~/ runs}%)';
+          }(),
+      ];
       // ignore: avoid_print
       print(
-        '${skill.name} ${plan.key.padRight(8)} '
-        '날마다 ${[for (final d in days) man(d / runs)].join(' ')} | 갚을 돈 '
-        '${man(totals[runs ~/ 10])}~${man(totals[runs ~/ 2])}~'
-        '${man(totals[runs * 9 ~/ 10])}만 | 대접 ${served ~/ runs} '
-        '놓침 ${lost ~/ runs} | 빚 ${man(Balance.debt)}만 성공 '
-        '${wins * 100 ~/ runs}%',
+        '${skill.name} ${plan.key.padRight(8)} 가운데 수입(할당 성공률) '
+        '${cells.join(' ')} | 지갑 '
+        '${[for (final w in wallets) man(w / runs)].join(' ')}',
       );
     }
   }

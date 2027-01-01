@@ -174,7 +174,7 @@ class StallPainter extends CustomPainter {
     }
     _runner();
     canvas.drawPicture(_stillCounter!);
-    if (day.seats.length <= 3 && game.stage != Stage.title) _luckyCat(17);
+    if (game.stage != Stage.title) _luckyCat(Stall.catX(day.seats.length));
     _counter();
     _embers();
     _targets();
@@ -182,6 +182,13 @@ class StallPainter extends CustomPainter {
       final c = day.seats[i];
       if (c != null) _bubble(c, Stall.seatX(i, day.seats.length));
     }
+    for (var i = 0; i < day.seats.length; i++) {
+      final c = day.seats[i];
+      if (c != null) _calls(c, Stall.seatX(i, day.seats.length));
+    }
+    _blocked(Stall.scallionAt(egg: day.rules.egg), day.leekBlocked, '줍는 중');
+    _blocked(Stall.pour, day.ladleBlocked, '국자 뺏김');
+    _feverEdge();
     _runnerMark();
     _hud();
     _inHand();
@@ -194,6 +201,8 @@ class StallPainter extends CustomPainter {
         break;
       case Stage.night:
         _night();
+      case Stage.failed:
+        _failed();
       case Stage.ending:
         _ending();
     }
@@ -655,15 +664,17 @@ class StallPainter extends CustomPainter {
       return;
     }
     final o = c.order;
-    final soup = day.rules.miso ? o.soup.label : '쇼유';
     final big = o.portions > 1;
     _text(
-      '${big ? (day.rules.miso ? '$soup 곱빼기' : '곱빼기') : soup}'
-      ' · ${o.firmness.label}',
+      '${o.soup.label}${big ? ' 곱빼기' : ''} · ${o.firmness.label}',
       x,
-      top + (big && day.rules.miso ? 3.4 : 2.5),
-      size: big && day.rules.miso ? 7.8 : 9,
-      color: o.soup == Soup.miso ? const Color(0xFFB4640A) : _ink,
+      top + (big ? 3.8 : 2.5),
+      size: big ? 7.2 : 9,
+      color: switch (o.soup) {
+        Soup.shoyu => const Color(0xFF8A3F16),
+        Soup.miso => const Color(0xFFC07208),
+        _ => _ink,
+      },
       align: .5,
     );
     final names = [if (o.scallion) '파', if (o.chashu) '차슈', if (o.egg) '계란'];
@@ -768,12 +779,10 @@ class StallPainter extends CustomPainter {
     if (grill) _panel(Stall.grill);
     _panel(Stall.potArea);
     _panel(Stall.bowl);
-    if (day.rules.miso) {
-      _panel(Stall.shoyuHalf);
-      _panel(Stall.misoHalf);
-    } else {
-      _panel(Stall.broth);
-    }
+    _panel(Stall.pour);
+    _panel(Stall.soy(miso: day.rules.miso));
+    if (day.rules.miso) _panel(Stall.miso);
+    _sauces();
     _panel(Stall.scallionAt(egg: day.rules.egg));
     if (day.rules.egg) {
       _panel(Stall.egg);
@@ -829,19 +838,13 @@ class StallPainter extends CustomPainter {
       );
     }
 
-    if (day.rules.miso) {
-      _brothPot(Soup.shoyu, 208, 12);
-      _brothPot(Soup.miso, 240, 12);
-    } else {
-      _brothPot(Soup.shoyu, 224, 23);
+    _brothPot(212, 15);
+    if (day.pouring && day.ladleBlocked <= 0) {
+      _ladle(_soupColors(Soup.tonkotsu).first);
     }
-    if (day.pouring) _ladle(_soupColors(day.ladle).first);
-    if (day.rules.miso) {
-      _tag('쇼유', 194.5, 117.5);
-      _tag('미소', 226.5, 117.5);
-    } else {
-      _tag('육수', 196, 117.5);
-    }
+    _tag('돈코츠', 194, 117.5);
+    _tag('간장', 233, 115.5);
+    if (day.rules.miso) _tag('된장', 233, 148.5);
     _tag('파', 260, 117.5);
     if (day.rules.egg) _tag('계란', 290.5, 117.5);
 
@@ -984,7 +987,7 @@ class StallPainter extends CustomPainter {
     }
 
     // 익힘 막대: 초록 칸이 '꼬들'과 '보통'.
-    const full = 12.0;
+    const full = 8.0;
     final w = half * 2, left = x - half;
     _round(
       Rect.fromLTWH(left, 164.5, w, 4.5),
@@ -1043,14 +1046,15 @@ class StallPainter extends CustomPainter {
     );
   }
 
-  static List<Color> _soupColors(Soup? soup) => switch (soup) {
-    Soup.miso => const [Color(0xFFF0BE72), Color(0xFFB87B34)],
-    Soup.mixed => const [Color(0xFF8F8052), Color(0xFF4C4428)],
-    _ => const [Color(0xFFCB7B3B), Color(0xFF7E3B18)],
+  static List<Color> _soupColors(Soup soup) => switch (soup) {
+    Soup.tonkotsu => const [Color(0xFFFBEBCB), Color(0xFFD8B582)],
+    Soup.shoyu => const [Color(0xFFC07F42), Color(0xFF7A431F)],
+    Soup.miso => const [Color(0xFFECAE58), Color(0xFFB0742A)],
+    Soup.mixed => const [Color(0xFF7C6A3E), Color(0xFF3E351F)],
   };
 
-  void _brothPot(Soup kind, double x, double half) {
-    final colors = _soupColors(kind), lip = half * .26;
+  void _brothPot(double x, double half) {
+    final colors = _soupColors(Soup.tonkotsu), lip = half * .26;
     _vessel(x, half, 144, 164);
     final soup = Rect.fromCenter(
       center: Offset(x, 144),
@@ -1068,7 +1072,7 @@ class StallPainter extends CustomPainter {
       );
     }
     _steam(x, 139, half > 15 ? 1.1 : .75);
-    if (!day.pouring || day.ladle != kind) {
+    if (!day.pouring) {
       _c.drawLine(
         Offset(x + half * .4, 143),
         Offset(x + half * .72, 129),
@@ -1386,7 +1390,7 @@ class StallPainter extends CustomPainter {
     final left = day.timeLeft.ceil();
     final hurry = left <= 30;
     final label = day.closing
-        ? '영업 끝 · 남은 손님까지만'
+        ? '영업 끝!'
         : '${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}';
     final w = _width(label, 8.5);
     _text(
@@ -1409,11 +1413,45 @@ class StallPainter extends CustomPainter {
     _c.drawCircle(clock, .8, _fill(_ink));
 
     _speaker();
+    _feverGauge();
     if (day.combo > 1) _comboBadge();
-    final money = won((fx.shown / 100).round() * 100);
+
+    // 오늘 번 돈과 할당
+    final quota = day.rules.quota;
+    const box = Rect.fromLTWH(227, 1.6, 90, 10.6);
+    final reached = day.reached;
+    final k = math.min(1.0, fx.shown / math.max(1, quota));
+    _round(box, 5.3, _fill(const Color(0xFF3B2630)));
+    if (k > 0) {
+      final f = Rect.fromLTWH(
+        box.left,
+        box.top,
+        math.max(10.6, box.width * k),
+        box.height,
+      );
+      _round(
+        f,
+        5.3,
+        _shade(
+          f,
+          reached
+              ? const [Color(0xFF6CC067), Color(0xFF3C8A42)]
+              : const [Color(0xFFB9742A), Color(0xFF7E4A1C)],
+        ),
+      );
+    }
+    _round(box, 5.3, _line(const Color(0x66FFD27A), .6));
     final bump = math.max(0.0, 1 - (fx.t - fx.lastSale - .6).abs() * 2.5);
-    _text(money, 314, 1.2, size: 9, color: _gold, align: 1);
-    _coin(Offset(314 - _width(money, 9) - 7, 6.8), 4.4 + bump);
+    _coin(Offset(box.left + 5.5, 6.9), 4.2 + bump);
+    final shown = won((fx.shown / 100).round() * 100).substring(1);
+    _text(
+      '$shown / ${won(quota).substring(1)}',
+      box.right - 5,
+      2,
+      size: 7.5,
+      color: _paper,
+      align: 1,
+    );
     // 하루가 얼마나 지났는지
     _c.drawRect(
       const Rect.fromLTWH(0, 13, 320, 1),
@@ -1477,11 +1515,11 @@ class StallPainter extends CustomPainter {
     _text(title, 27.2, 32.4, size: 31, color: const Color(0xCC5A1A10));
     _text(title, 26, 31, size: 31);
     _text('ONE MORE BOWL', 28, 25, size: 7.5, color: _orange);
-    _text('${Balance.lastDay}일 안에 가게 빚', 28, 76, size: 10);
-    _text('${won(Balance.debt)} 갚기', 28, 89, size: 13, color: _gold);
+    _text('매일 밤 수금원이 온다', 28, 76, size: 10);
+    _text('할당을 못 채우면 끝!', 28, 89, size: 13, color: _gold);
     if (game.canResume) {
       _text(
-        '${game.number}일차 · 남은 빚 ${won(game.debt)}',
+        '${game.number}일차 · 할당 ${won(day.rules.quota)}',
         28,
         109,
         size: 8.5,
@@ -1500,24 +1538,17 @@ class StallPainter extends CustomPainter {
     _text('${game.number}일차 밤', 30, 6, size: 15);
     _text('가진 돈 ${won(game.money)}', 290, 5, size: 10, color: _gold, align: 1);
     _text(
-      '남은 빚 ${won(game.debt)}',
+      '내일 할당 ${won(Balance.quotas[game.number])}',
       290,
       19,
       size: 10,
       color: _orange,
       align: 1,
     );
-    // 빚을 얼마나 갚았는지
-    _bar(
-      const Rect.fromLTWH(30, 30, 110, 4),
-      1 - game.debt / Balance.debt,
-      _gold,
-      const Color(0xFF3B3340),
-    );
     if (day.phase == Phase.over) {
       int n(Fault f) => day.faults[f] ?? 0;
       _text(
-        '번 돈 ${won(day.money)} · 대접 ${day.served}명 · 놓침 ${day.lost}명'
+        '번 돈 ${won(day.money)} - 할당 ${won(day.rules.quota)} · 대접 ${day.served}명 · 놓침 ${day.lost}명'
         '${day.escaped > 0 ? ' · 먹튀 ${day.escaped}명' : ''}',
         160,
         37,
@@ -1572,37 +1603,49 @@ class StallPainter extends CustomPainter {
         align: 1,
       );
     }
-    _button(Stall.leftButton, '빚 갚기', on: game.money > 0);
-    _button(Stall.rightButton, '다음 날');
+    _button(Stall.nextButton, '다음 날');
+  }
+
+  void _failed() {
+    _dim(.84, .95);
+    _rain();
+    _text('할당 실패…', 160, 26, size: 26, color: _orange, align: .5);
+    final short = day.rules.quota - day.money;
+    _text('${won(short)}이 모자랐다', 160, 64, size: 14, color: _gold, align: .5);
+    _bar(
+      const Rect.fromLTWH(90, 86, 140, 6),
+      day.money / day.rules.quota,
+      _orange,
+      const Color(0xFF3B3340),
+    );
+    _text(
+      '번 돈 ${won(day.money)} / ${won(day.rules.quota)}',
+      160,
+      95,
+      size: 8.5,
+      align: .5,
+    );
+    int n(Fault f) => day.faults[f] ?? 0;
+    _text(
+      '놓친 손님 ${day.lost}명 · 먹튀 ${day.escaped}명 · 실수  면 ${n(Fault.noodle)}'
+      ' · 육수 ${n(Fault.broth)} · 토핑 ${n(Fault.topping)}',
+      160,
+      111,
+      size: 8,
+      color: _muted,
+      align: .5,
+    );
+    _button(Stall.leftButton, '다시 도전');
+    _button(Stall.rightButton, '처음부터');
   }
 
   void _ending() {
     _dim(.8, .94);
-    final paidOff = game.debt == 0;
-    if (paidOff) {
-      _glow(const Offset(160, 52), 120, const Color(0x55FFB050));
-      _confetti();
-    } else {
-      _rain();
-    }
-    _text(
-      paidOff ? '빚을 다 갚았다!' : '가게를 넘겼다',
-      160,
-      34,
-      size: 24,
-      color: paidOff ? _gold : _orange,
-      align: .5,
-    );
-    _text(
-      paidOff ? '${game.number}일 만에 골목의 불을 지켰다' : '${won(game.debt)}이 모자랐다',
-      160,
-      76,
-      size: 11,
-      align: .5,
-    );
-    if (paidOff) {
-      _text('남은 돈 ${won(game.money)}', 160, 98, size: 10, align: .5);
-    }
+    _glow(const Offset(160, 52), 120, const Color(0x55FFB050));
+    _confetti();
+    _text('가게를 지켰다!', 160, 34, size: 26, color: _gold, align: .5);
+    _text('7일 할당을 모두 채웠다', 160, 76, size: 11, align: .5);
+    _text('손에 남은 돈 ${won(game.money)}', 160, 98, size: 11, align: .5);
     _button(Stall.button, '처음으로');
   }
 

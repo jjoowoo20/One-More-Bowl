@@ -16,7 +16,7 @@ enum Gear {
   final int cost;
 }
 
-enum Stage { title, day, night, ending }
+enum Stage { title, day, night, failed, ending }
 
 /// 저장하는 곳. 시험할 때는 쓰지 않는다.
 abstract interface class SaveSlot {
@@ -24,7 +24,7 @@ abstract interface class SaveSlot {
   Future<void> write(String data);
 }
 
-/// 7일 동안의 돈과 빚, 장비. 하루가 끝날 때마다 저장한다.
+/// 7일 동안의 할당과 장비. 날마다 번 돈에서 할당을 내고 남은 돈을 가진다.
 class Campaign {
   Campaign({
     this.slot,
@@ -40,7 +40,7 @@ class Campaign {
   final Random _random;
 
   Stage stage = Stage.title;
-  late int number, money, debt;
+  late int number, money;
   final Set<Gear> gear = {};
   late RamenDay day;
 
@@ -50,7 +50,6 @@ class Campaign {
   void _clear() {
     number = startDay;
     money = 0;
-    debt = Balance.debt;
     gear.clear();
     _night = false;
     day = _makeDay();
@@ -74,7 +73,6 @@ class Campaign {
       final names = (m['gear'] as List).cast<String>();
       number = (m['number'] as int).clamp(1, Balance.lastDay);
       money = m['money'] as int;
-      debt = m['debt'] as int;
       _night = m['night'] as bool;
       gear.addAll(Gear.values.where((g) => names.contains(g.name)));
       day = _makeDay();
@@ -97,7 +95,6 @@ class Campaign {
     jsonEncode({
       'number': number,
       'money': money,
-      'debt': debt,
       'night': _night,
       'gear': [for (final g in gear) g.name],
     }),
@@ -115,10 +112,15 @@ class Campaign {
     if (stage != Stage.day) return;
     day.tick(dt);
     if (day.phase != Phase.over) return;
-    money += day.money;
+    if (!day.reached) {
+      stage = Stage.failed;
+      return;
+    }
+    money += day.money - day.rules.quota;
     if (number >= Balance.lastDay) {
-      pay();
-      _end();
+      stage = Stage.ending;
+      canResume = false;
+      _write('');
     } else {
       _night = true;
       stage = Stage.night;
@@ -138,18 +140,6 @@ class Campaign {
     _save();
   }
 
-  /// 가진 돈을 모두 빚 갚는 데 쓴다.
-  void pay() {
-    final amount = min(money, debt);
-    money -= amount;
-    debt -= amount;
-    if (debt == 0) {
-      _end();
-    } else if (amount > 0) {
-      _save();
-    }
-  }
-
   void nextDay() {
     number++;
     _night = false;
@@ -158,10 +148,10 @@ class Campaign {
     _save();
   }
 
-  void _end() {
-    stage = Stage.ending;
-    canResume = false;
-    _write('');
+  /// 실패한 날을 아침부터 다시 한다. 가진 돈과 장비는 그대로다.
+  void retry() {
+    day = _makeDay();
+    stage = Stage.day;
   }
 
   void toTitle() {

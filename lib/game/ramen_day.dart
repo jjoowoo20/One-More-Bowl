@@ -38,11 +38,18 @@ class DayRules {
   bool get drunks => number >= 6;
   bool get rush => number >= Balance.lastDay;
 
+  int get quota => Balance.quotas[number - 1];
+
+  /// 의자가 편하면 늘고, 날이 갈수록 준다.
+  double get comfort =>
+      (chair ? Balance.chairPatience : 1) *
+      (1 - Balance.patienceDrop * (number - 1));
+
   int get tipTimes => rainy ? Balance.rainyTip : 1;
 
   /// 그날 새로 나오는 것.
   static String headline(int number) => switch (number) {
-    1 => '쇼유 라멘 개시!',
+    1 => '돈코츠와 쇼유 개시!',
     2 => '차슈와 배고픈 학생들',
     3 => '계란, 깐깐한 할아버지',
     4 => '미소 라멘 개시!',
@@ -85,11 +92,13 @@ enum Kind {
   final double patience, slack;
 }
 
+/// 육수는 돈코츠 하나이고, 무엇을 타느냐로 라멘이 갈린다.
 enum Soup {
+  tonkotsu('돈코츠', Balance.brothLine),
   shoyu('쇼유', Balance.brothLine),
   miso('미소', Balance.misoLine),
 
-  /// 둘을 섞어 버린 것.
+  /// 간장과 된장을 다 타 버린 것.
   mixed('짬뽕', Balance.brothLine);
 
   const Soup(this.label, this.line);
@@ -103,7 +112,7 @@ class Order {
     required this.scallion,
     this.chashu = false,
     this.egg = false,
-    this.soup = Soup.shoyu,
+    this.soup = Soup.tonkotsu,
     this.portions = 1,
   });
   final Soup soup;
@@ -166,6 +175,27 @@ class Receipt {
       bonus;
 }
 
+/// 진상이 치는 사고.
+enum Mischief { bang, leek, ladle }
+
+enum Ask {
+  water('물 좀요!'),
+  refill('국물 더!');
+
+  const Ask(this.label);
+  final String label;
+}
+
+enum NoteKind { scolded, mischief, asked, answered, ignored, called, fever }
+
+/// 그림과 소리 쪽에 알려 줄 일.
+class Note {
+  const Note(this.kind, [this.seat = 0, this.mischief]);
+  final NoteKind kind;
+  final int seat;
+  final Mischief? mischief;
+}
+
 /// 함께 온 손님들.
 class Group {
   Group(this.size);
@@ -188,11 +218,17 @@ class Customer {
   Customer(this.order, this.look, [this.kind = Kind.office, this.group]);
   final Group? group;
 
-  /// 진상이 상을 내리친 횟수.
-  int bangs = 0;
+  /// 진상이 지금 치려는 사고와 남은 시간, 다음 사고까지.
+  Mischief? plan;
+  double threat = 0, calm = Balance.mischiefEvery;
+
+  /// 부탁할 시각과 지금 하는 부탁.
+  double? askAt;
+  Ask? ask;
+  double askLeft = 0;
+
   double get patience => kind.patience * comfort;
 
-  /// 의자가 편하면 1보다 크다.
   double comfort = 1;
 
   /// 취객이 주문을 바꿀 시각. 바꾸지 않으면 null.
@@ -218,21 +254,28 @@ class Bowl {
   bool scallion = false;
   bool egg = false;
   Chashu? chashu;
-  Soup? soup;
 
-  double get line => (soup ?? Soup.shoyu).line;
+  /// 아무것도 안 탔으면 돈코츠.
+  Soup soup = Soup.tonkotsu;
 
-  void pour(Soup s, double amount) {
-    soup = soup == null || soup == s ? s : Soup.mixed;
-    broth = min(1, broth + amount);
-  }
+  double get line => soup.line;
+
+  void pour(double amount) => broth = min(1, broth + amount);
+
+  void addSauce(Soup sauce) =>
+      soup = soup == Soup.tonkotsu || soup == sauce ? sauce : Soup.mixed;
 
   /// 면을 담고 지난 시간과, 그래서 불었는지.
   double rested = 0;
   bool soggy = false;
 
   bool get isEmpty =>
-      cooked == null && broth == 0 && !scallion && !egg && chashu == null;
+      cooked == null &&
+      broth == 0 &&
+      soup == Soup.tonkotsu &&
+      !scallion &&
+      !egg &&
+      chashu == null;
 
   Receipt judge(
     Order order, [
@@ -259,10 +302,14 @@ class Bowl {
     final level = broth - line;
     if (soup == Soup.mixed) {
       faults.add(Fault.broth);
-      comments.add('국물이 섞였어');
-    } else if (soup != null && soup != order.soup) {
+      comments.add('간장에 된장까지?');
+    } else if (soup != order.soup) {
       faults.add(Fault.broth);
-      comments.add('${order.soup.label} 시켰는데');
+      comments.add(
+        soup == Soup.tonkotsu
+            ? '${order.soup.label}인데 싱거워'
+            : '${order.soup.label} 시켰는데',
+      );
     } else if (level.abs() > Balance.brothSlack) {
       faults.add(Fault.broth);
       comments.add(level < 0 ? '국물이 모자라' : '국물이 넘쳐');
@@ -354,9 +401,6 @@ class RamenDay {
   /// 불판 위의 차슈와 손에 든 차슈.
   Chashu? grill, meat;
   bool pouring = false;
-
-  /// 지금 들고 있는 국자.
-  Soup ladle = Soup.shoyu;
   int _arrived = 0, _looks = 0;
 
   /// 오늘 올 진상과 단체의 시각.
@@ -399,6 +443,102 @@ class RamenDay {
     c.group?.failed = true;
   }
 
+  final List<Note> notes = [];
+  double leekBlocked = 0, ladleBlocked = 0, catRest = 0, fever = 0;
+
+  /// 피버까지 모은 완벽한 그릇 수.
+  int gauge = 0;
+
+  bool get reached => money >= rules.quota;
+
+  void _listen(Customer c, int seat, double dt) {
+    final askAt = c.askAt;
+    if (askAt != null && c.waited + c.ate >= askAt) {
+      c
+        ..askAt = null
+        ..ask = c.receipt == null ? Ask.water : Ask.refill
+        ..askLeft = Balance.askTime;
+      notes.add(Note(NoteKind.asked, seat));
+    } else if (c.ask != null) {
+      c.askLeft -= dt;
+      if (c.askLeft > 0) return;
+      c.ask = null;
+      if (c.receipt == null) c.waited += Balance.askAnger;
+      notes.add(Note(NoteKind.ignored, seat));
+    }
+  }
+
+  void _scheme(Customer c, int seat, double dt) {
+    final plan = c.plan;
+    if (plan == null) {
+      c.calm -= dt;
+      if (c.calm <= 0) {
+        threaten(c, Mischief.values[_random.nextInt(Mischief.values.length)]);
+      }
+      return;
+    }
+    c.threat -= dt;
+    if (c.threat > 0) return;
+    c
+      ..plan = null
+      ..calm = Balance.mischiefEvery;
+    notes.add(Note(NoteKind.mischief, seat, plan));
+    switch (plan) {
+      case Mischief.leek:
+        leekBlocked = Balance.blockTime;
+      case Mischief.ladle:
+        ladleBlocked = Balance.blockTime;
+      case Mischief.bang:
+        for (final other in seats) {
+          if (other != null && other != c && other.receipt == null) {
+            other.waited += Balance.bangHurry;
+          }
+        }
+    }
+  }
+
+  void threaten(Customer c, Mischief plan) => c
+    ..plan = plan
+    ..threat = Balance.threatTime;
+
+  /// 손님을 누른다. 사고 치려는 진상은 말리고, 부탁은 들어준다.
+  bool talk(int seat) {
+    final c = seats[seat];
+    if (phase != Phase.open || c == null) return false;
+    if (c.plan != null) {
+      c
+        ..plan = null
+        ..calm = Balance.mischiefEvery;
+      notes.add(Note(NoteKind.scolded, seat));
+      return true;
+    }
+    if (c.ask == null) return false;
+    c.ask = null;
+    if (c.receipt == null) c.waited = max(0, c.waited - Balance.askRest);
+    money += Balance.askTip;
+    notes.add(Note(NoteKind.answered, seat));
+    return true;
+  }
+
+  /// 복고양이를 눌러 손님을 한 명 더 부른다.
+  bool callIn() {
+    if (phase != Phase.open || closing || catRest > 0) return false;
+    catRest = Balance.catRest;
+    line.add(_newCustomer());
+    notes.add(const Note(NoteKind.called));
+    return true;
+  }
+
+  bool startFever() {
+    if (phase != Phase.open || gauge < Balance.feverNeed || fever > 0) {
+      return false;
+    }
+    gauge = 0;
+    fever = Balance.feverTime;
+    notes.add(const Note(NoteKind.fever));
+    return true;
+  }
+
   /// 도망가는 진상을 붙잡아 밥값과 벌금을 받는다.
   bool catchRunner() {
     final r = runner;
@@ -419,41 +559,39 @@ class RamenDay {
     for (var i = 0; i < pots.length; i++) {
       pots[i]?.cooked += dt;
     }
+    fever = max(0, fever - dt);
+    leekBlocked = max(0, leekBlocked - dt);
+    ladleBlocked = max(0, ladleBlocked - dt);
+    catRest = max(0, catRest - dt);
     final g = grill;
     if (g != null) g.sides[g.down] += dt;
     if (rules.soggy && bowl.cooked != null) {
       bowl.rested += dt;
       bowl.soggy = bowl.rested > rules.soggyAfter;
     }
-    if (pouring) {
-      bowl.pour(ladle, Balance.pourPerSecond * dt);
+    if (pouring && ladleBlocked <= 0) {
+      bowl.pour(Balance.pourPerSecond * dt);
     }
 
     for (var i = 0; i < seats.length; i++) {
       final c = seats[i];
       if (c == null) continue;
       if (c.receipt != null) {
+        _listen(c, i, dt);
         c.ate += dt;
         if (c.ate >= Balance.eatTime) {
           seats[i] = null;
           if (c.kind == Kind.rude) runner = Runner(c, i);
         }
-      } else {
+      } else if (fever <= 0) {
+        _listen(c, i, dt);
         c.waited += dt;
         final changeAt = c.changeAt;
         if (changeAt != null && c.waited >= changeAt) {
           c.changeAt = null;
           c.order = _changed(c.order);
         }
-        if (c.kind == Kind.rude &&
-            c.waited >= (c.bangs + 1) * Balance.bangEvery) {
-          c.bangs++;
-          for (final other in seats) {
-            if (other != null && other != c && other.receipt == null) {
-              other.waited += Balance.bangHurry;
-            }
-          }
-        }
+        if (c.kind == Kind.rude) _scheme(c, i, dt);
         if (c.waited >= c.patience) {
           seats[i] = null;
           _lose(c);
@@ -504,7 +642,9 @@ class RamenDay {
       scallion: what == 0 ? !o.scallion : o.scallion,
       chashu: o.chashu,
       egg: what == 1 ? !o.egg : o.egg,
-      soup: what == 2 ? (o.soup == Soup.miso ? Soup.shoyu : Soup.miso) : o.soup,
+      soup: what == 2
+          ? (o.soup == Soup.shoyu ? Soup.tonkotsu : Soup.shoyu)
+          : o.soup,
       portions: o.portions,
     );
   }
@@ -526,14 +666,19 @@ class RamenDay {
         egg: rules.egg && _chance(Balance.eggChance),
         soup: rules.miso && _chance(Balance.misoChance)
             ? Soup.miso
-            : Soup.shoyu,
+            : _chance(Balance.shoyuChance)
+            ? Soup.shoyu
+            : Soup.tonkotsu,
         portions: who == Kind.student ? 2 : 1,
       ),
       _looks++,
       who,
       group,
     );
-    if (rules.chair) c.comfort = Balance.chairPatience;
+    c.comfort = rules.comfort;
+    if (who != Kind.rude && _chance(Balance.askChance)) {
+      c.askAt = 3 + _random.nextDouble() * 20;
+    }
     if (who == Kind.drunk) {
       c.changeAt =
           Balance.drunkChangeFrom +
@@ -624,7 +769,13 @@ class RamenDay {
   void tossBowl() => bowl = Bowl();
 
   void addScallion() {
-    if (phase == Phase.open) bowl.scallion = true;
+    if (phase == Phase.open && leekBlocked <= 0) bowl.scallion = true;
+  }
+
+  /// 간장이나 된장을 탄다.
+  void addSauce(Soup sauce) {
+    if (phase != Phase.open || sauce == Soup.miso && !rules.miso) return;
+    bowl.addSauce(sauce);
   }
 
   void addEgg() {
@@ -646,6 +797,9 @@ class RamenDay {
     // 진상은 먹고 나서 튀므로, 잡아야 돈을 받는다.
     if (c.kind != Kind.rude) money += receipt.paid;
     served++;
+    c
+      ..ask = null
+      ..plan = null;
     final g = c.group;
     if (g != null) {
       g.served++;
@@ -665,8 +819,15 @@ class RamenDay {
       return r;
     }
     combo++;
+    if (fever <= 0) gauge = min(Balance.feverNeed, gauge + 1);
     bestCombo = max(bestCombo, combo);
     final quick = c.waited <= Balance.quickWithin;
+    var bonus =
+        min(combo - 1, Balance.comboMax) * Balance.comboStep +
+        (quick ? Balance.quickBonus : 0);
+    if (fever > 0) {
+      bonus += ((r.paid + bonus) * (Balance.feverTimes - 1)).round();
+    }
     return Receipt(
       r.faults,
       c.kind == Kind.grandpa
@@ -676,15 +837,14 @@ class RamenDay {
           : r.comment,
       price: r.price,
       tip: r.tip,
-      bonus:
-          min(combo - 1, Balance.comboMax) * Balance.comboStep +
-          (quick ? Balance.quickBonus : 0),
+      bonus: bonus,
     );
   }
 
   /// 지금 할 일 한 줄.
   String get hint {
     if (runner != null) return '먹튀다! 도망가는 손님을 눌러서 잡아라!';
+    if (seats.any((c) => c?.plan != null)) return '진상이 사고 치려 한다! 눌러서 말려라!';
     final s = strainer;
     if (s != null) {
       return s.drained
@@ -702,7 +862,7 @@ class RamenDay {
       if (bowl.broth < bowl.line - Balance.brothSlack) {
         return '육수를 꾹 눌러 그릇의 선까지';
       }
-      return rules.chashu ? '주문대로 토핑을 올리고, 그릇을 손님에게' : '주문대로 파를 올리고, 그릇을 손님에게';
+      return '쇼유면 간장 톡! 토핑 올리고 손님에게';
     }
     if (pots.any((p) => p != null)) return '주문한 익힘 칸에 오면 면을 건져 올리기';
     return '면을 솥으로 끌어다 넣기';

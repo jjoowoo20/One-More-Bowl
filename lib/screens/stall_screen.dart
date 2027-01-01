@@ -86,6 +86,10 @@ class _StallScreenState extends State<StallScreen>
       return;
     }
     if (_game.stage != Stage.day) return _menu(at);
+    if (Stall.fever.contains(at)) {
+      _day.startFever();
+      return;
+    }
     final r = _day.runner;
     if (r != null) {
       final spot = Stall.runner(r.seat, _day.seats.length, r.k);
@@ -94,6 +98,14 @@ class _StallScreenState extends State<StallScreen>
         return;
       }
     }
+    final count = _day.seats.length;
+    if (at.dy < 111) {
+      for (var i = 0; i < count; i++) {
+        if (Stall.seat(i, count).contains(at) && _day.talk(i)) return;
+      }
+      if (Stall.cat(count).contains(at)) _day.callIn();
+      return;
+    }
     final grill = _day.rules.chashu;
     if (grill && Stall.grill.contains(at)) {
       if (!_day.placeMeat()) _meatPress = at;
@@ -101,12 +113,12 @@ class _StallScreenState extends State<StallScreen>
       _hand.held = Held.rawNoodles;
     } else if (Stall.bowl.contains(at)) {
       if (!_day.bowl.isEmpty) _hand.held = Held.bowl;
+    } else if (Stall.pour.contains(at)) {
+      _day.pouring = true;
     } else if (Stall.broth.contains(at)) {
-      _day
-        ..ladle = _day.rules.miso && Stall.misoHalf.contains(at)
-            ? Soup.miso
-            : Soup.shoyu
-        ..pouring = true;
+      _day.addSauce(
+        _day.rules.miso && Stall.miso.contains(at) ? Soup.miso : Soup.shoyu,
+      );
     } else if (_day.rules.egg && Stall.egg.contains(at)) {
       _day.addEgg();
     } else if (Stall.scallion.contains(at)) {
@@ -129,11 +141,13 @@ class _StallScreenState extends State<StallScreen>
           _game.newGame();
         }
       case Stage.night:
-        if (left) _game.pay();
-        if (right) _game.nextDay();
+        if (Stall.nextButton.contains(at)) _game.nextDay();
         for (final g in Gear.values) {
           if (Stall.shopRow(g.index).contains(at)) _game.buy(g);
         }
+      case Stage.failed:
+        if (left) _game.retry();
+        if (right) _game.newGame();
       case Stage.ending:
         if (Stall.button.contains(at)) _game.toTitle();
       case Stage.day:

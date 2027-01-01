@@ -146,6 +146,24 @@ add(b, .16, tone(240, .2, 12, 200, (1, .5)), .5)
 save('hic', b, .6)
 
 
+b = silence(.8)                                    # 와장창
+add(b, 0, noise(.25, 18, 500, 6000), 1)
+for i in range(16):
+    add(b, random.uniform(0, .4), tone(random.uniform(1800, 4200), .15, 26), random.uniform(.15, .4))
+save('crash', b, .7)
+
+b = silence(1.0)                                   # 피버!
+add(b, 0, tone(300, .45, 2, 1500, (1, .5, .3)), .6)
+for i, f in enumerate((1047, 1319, 1568, 2093)):
+    add(b, .38 + i * .06, tone(f, .5, 6, harmonics=(1, .4, .2)), .5)
+save('fever', b, .65)
+
+b = silence(.5)                                    # 야옹
+add(b, 0, tone(620, .16, 2, 980, (1, .6, .4, .2)), .6)
+add(b, .15, tone(980, .32, 6, 560, (1, .6, .4, .2)), .6)
+save('meow', b, .5)
+
+
 def seamless(raw, n, f):
     """끝과 처음을 겹쳐 이어 붙인 자리가 들리지 않게 한다."""
     out = raw[:n]
