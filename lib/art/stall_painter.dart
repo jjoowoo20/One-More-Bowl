@@ -1270,7 +1270,6 @@ class StallPainter extends CustomPainter {
     const title = '한 그릇만 더';
     _text(title, 27.2, 32.4, size: 31, color: const Color(0xCC5A1A10));
     _text(title, 26, 31, size: 31);
-    _text('ONE MORE BOWL', 28, 25, size: 7.5, color: _orange);
     _text('매일 밤 수금원이 온다', 28, 76, size: 10);
     _text('할당을 못 채우면 끝!', 28, 89, size: 13, color: _gold);
     if (game.canResume) {

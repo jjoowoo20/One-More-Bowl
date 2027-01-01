@@ -2,7 +2,16 @@ part of 'stall_painter.dart';
 
 /// 손님 그림. 빛은 오른쪽 위 등불에서 온다.
 extension _People on StallPainter {
-  static const _rim = Color(0x99FFC07A);
+  static const _rim = Color(0x66FFD09A);
+
+  /// 머리를 크게 그려 귀여운 비율로 만든다.
+  static const _headSize = 1.13;
+
+  void _headScale(double x) {
+    _c.translate(x, 89);
+    _c.scale(_headSize);
+    _c.translate(-x, -89);
+  }
 
   static Color _up(Color c, double k) =>
       Color.lerp(c, const Color(0xFFFFE9C8), k)!;
@@ -56,6 +65,7 @@ extension _People on StallPainter {
     _glow(const Offset(-3, 88), 36, const Color(0x66100A1E));
     _c.save();
     _c.translate(0, sway);
+    _headScale(0);
     _hairBack(style, hair);
     _c.restore();
 
@@ -65,6 +75,7 @@ extension _People on StallPainter {
     _c.restore();
 
     _c.translate(0, sway);
+    _headScale(0);
     _face(skin, n, grandpa || rude);
     _features(c, skin, hair, eating: eating, happy: happy, angry: angry);
     _hairFront(style, hair, n.isOdd);
@@ -74,16 +85,19 @@ extension _People on StallPainter {
     if (angry && !rude) _vein();
     _c.restore();
 
+    _c.save();
+    _headScale(x);
     if (rude) _rudeLook(x, sway);
     if (grandpa) _grandpaLook(x, sway);
     if (drunk) _drunkLook(x, sway);
     if (c.group != null) _headband(x, sway);
+    _c.restore();
     if (eating) _eating(c, x, skin);
     _c.restore();
   }
 
   /// 모양을 채우고 오른쪽 가장자리에 등불 빛을 입힌다.
-  void _solid(Path p, Color color, {double light = .22, double dark = .42}) {
+  void _solid(Path p, Color color, {double light = .2, double dark = .24}) {
     final r = p.getBounds();
     _c.drawPath(
       p,
@@ -511,63 +525,43 @@ extension _People on StallPainter {
   // ---- 얼굴
 
   void _face(Color skin, int n, bool square) {
-    final w = square ? 11.9 : const [11.3, 11.7, 10.9][n % 3];
-    final jaw = square ? 6.2 : const [3.8, 4.8, 3.2][(n ~/ 2) % 3];
+    final w = square ? 12.2 : const [11.8, 12.2, 11.5][n % 3];
     for (final s in [-1, 1]) {
       _solid(
         Path()..addOval(
           Rect.fromCenter(
-            center: Offset(s * (w + .2), 77.4),
-            width: 5,
-            height: 6.8,
+            center: Offset(s * (w + .1), 78.4),
+            width: 4.6,
+            height: 5.6,
           ),
         ),
-        _deep(skin, .08),
+        skin,
       );
-      _c.drawArc(
-        Rect.fromCenter(
-          center: Offset(s * (w + .3), 77.4),
-          width: 2.4,
-          height: 3.8,
-        ),
-        s > 0 ? -1.6 : 1.5,
-        3.1,
-        false,
-        _line(_deep(skin, .42).withValues(alpha: .7), .8),
-      );
+      _oval(s * (w + .2), 78.5, 1.1, 1.6, _fill(const Color(0x66E8836C)));
     }
+    // 볼이 통통한 동그란 얼굴
     final face = Path()
-      ..moveTo(-w, 72)
-      ..cubicTo(-w, 59, w, 59, w, 72)
-      ..cubicTo(w, 80.5, w * .68, 86, jaw, 88)
-      ..quadraticBezierTo(0, 89.8, -jaw, 88)
-      ..cubicTo(-w * .68, 86, -w, 80.5, -w, 72)
+      ..moveTo(-w, 74)
+      ..cubicTo(-w, 59, w, 59, w, 74)
+      ..cubicTo(w + .6, 83.5, 7.5, 88.6, 0, 88.6)
+      ..cubicTo(-7.5, 88.6, -w - .6, 83.5, -w, 74)
       ..close();
     _c.drawPath(
       face,
       Paint()
         ..shader = RadialGradient(
-          center: const Alignment(.35, -.15),
-          radius: .78,
-          colors: [_up(skin, .42), skin, _deep(skin, .2)],
-          stops: const [0, .58, 1],
+          center: const Alignment(.2, -.1),
+          radius: .85,
+          colors: [_up(skin, .4), skin, _deep(skin, .07)],
+          stops: const [0, .68, 1],
         ).createShader(face.getBounds()),
     );
     _c.save();
     _c.clipPath(face);
-    // 왼쪽 볼의 그늘, 이마에 드리운 머리 그림자, 턱 밑 반사광
-    _oval(-w - 1.5, 80, 6.5, 12, _fill(_deep(skin, .55).withValues(alpha: .2)));
-    _oval(0, 64, 13, 7.5, _fill(_deep(skin, .6).withValues(alpha: .26)));
+    _oval(0, 64, 13, 7, _fill(_deep(skin, .45).withValues(alpha: .16)));
     for (final s in [-1, 1]) {
-      _glow(Offset(s * 6.8, 81.2), 4.4, const Color(0x8CF2735E));
+      _glow(Offset(s * 8, 82.4), 4.6, const Color(0xB3FF8F86));
     }
-    _glow(const Offset(6, 78.6), 3.2, const Color(0x66FFF3DC));
-    _c.drawPath(
-      Path()
-        ..moveTo(3, 89)
-        ..quadraticBezierTo(w * .8, 85, w - .2, 74),
-      _line(_rim.withValues(alpha: .5), 1.4),
-    );
     _c.restore();
   }
 
@@ -580,159 +574,106 @@ extension _People on StallPainter {
     required bool angry,
   }) {
     final n = c.look;
-    final shade = _deep(skin, .48);
-    const irises = [Color(0xFF6A3E22), Color(0xFF3F5E4A), Color(0xFF40507E)];
+    const dark = Color(0xFF3A2530);
+    const irises = [Color(0xFF8A5230), Color(0xFF4F7A60), Color(0xFF506AA0)];
     final blink = (fx.t + n * 1.37) % 3.8 < .13;
-    final tired = c.kind == Kind.drunk;
-    for (final s in [-1, 1]) {
-      final ex = s * 4.9;
-      _oval(ex, 76.2, 3.6, 2.8, _fill(shade.withValues(alpha: .1)));
-      if (eating || blink) {
+    final sleepy = c.kind == Kind.drunk;
+    // 진상의 눈은 선글라스가 가린다.
+    for (final s in c.kind == Kind.rude ? const <int>[] : const [-1, 1]) {
+      final ex = s * 5.2;
+      if (eating || blink || sleepy) {
+        // 먹을 때와 기분 좋을 때는 웃는 눈
+        final up = eating && !happy ? -1.0 : 1.0;
         _c.drawPath(
           Path()
-            ..moveTo(ex - 2.5, 77.4)
-            ..quadraticBezierTo(ex, happy ? 74 : 78.6, ex + 2.5, 77.4),
-          _line(const Color(0xFF2A1A22), 1.2),
+            ..moveTo(ex - 2.5, 78.8 + up * .5)
+            ..quadraticBezierTo(ex, 78.8 - up * 2.9, ex + 2.5, 78.8 + up * .5),
+          _line(dark, 1.3),
         );
       } else {
-        final open = tired
-            ? 1.25
-            : angry
-            ? 1.7
-            : 2.25;
-        final eye = Path()
-          ..moveTo(ex - 2.7, 77.2)
-          ..quadraticBezierTo(ex, 77.2 - open * 1.9, ex + 2.7, 77)
-          ..quadraticBezierTo(ex, 77.2 + open * 1.15, ex - 2.7, 77.2)
-          ..close();
-        _c.drawPath(eye, _fill(const Color(0xFFFFFCF6)));
+        final look = ((hand.at.dx - 160) / 160).clamp(-1.0, 1.0) * .5;
+        final eye = Rect.fromCenter(
+          center: Offset(ex + look, 78),
+          width: 4.9,
+          height: 6.3,
+        );
+        _c.drawOval(eye, _fill(dark));
         _c.save();
-        _c.clipPath(eye);
-        // 손에 든 것을 눈으로 좇는다.
-        final look = ((hand.at.dx - 160) / 160).clamp(-1.0, 1.0) * .6;
-        final iris = Offset(ex + look, 76.7);
-        _c.drawCircle(iris, 1.95, _fill(_deep(irises[n % 3], .35)));
-        _c.drawCircle(iris + const Offset(0, .4), 1.45, _fill(irises[n % 3]));
-        _c.drawCircle(iris, .9, _fill(const Color(0xFF140C14)));
-        _oval(ex, 74.7, 3.2, 1.1, _fill(const Color(0x44201020)));
+        _c.clipPath(Path()..addOval(eye.deflate(.5)));
+        _oval(ex + look, 80.6, 2.3, 2.4, _fill(irises[n % 3]));
         _c.restore();
         _c.drawCircle(
-          Offset(ex + look + .7, 75.9),
-          .62,
+          Offset(ex + look + .8, 76.5),
+          1.15,
           _fill(const Color(0xFFFFFFFF)),
         );
-        _c.drawPath(
-          Path()
-            ..moveTo(ex - 2.9, 77.3)
-            ..quadraticBezierTo(ex, 77 - open * 2, ex + 2.9, 76.9),
-          _line(const Color(0xFF2A1A22), 1.25),
+        _c.drawCircle(
+          Offset(ex + look - .9, 79.5),
+          .55,
+          _fill(const Color(0xCCFFFFFF)),
         );
         if (n % 3 == 1) {
-          _c.drawLine(
-            Offset(ex + s * 2.7, 76.6),
-            Offset(ex + s * 3.9, 75.4),
-            _line(const Color(0xFF2A1A22), .9),
-          );
+          for (final d in [0.0, 1.2]) {
+            _c.drawLine(
+              Offset(ex + s * (2.2 - d * .1), 76 - d),
+              Offset(ex + s * (3.6 - d * .5), 75 - d),
+              _line(dark, .8),
+            );
+          }
         }
       }
-      // 눈썹
-      final inY = angry ? 73.6 : 72.3, outY = angry ? 70.9 : 72.4;
+      // 짧고 동글한 눈썹
       _c.drawPath(
         Path()
-          ..moveTo(ex - s * 2.6, inY - .7)
+          ..moveTo(ex - s * 1.8, angry ? 73.9 : 72.4)
           ..quadraticBezierTo(
-            ex + s * .4,
-            (inY + outY) / 2 - 1.7,
-            ex + s * 3.4,
-            outY,
-          )
-          ..quadraticBezierTo(
-            ex + s * .4,
-            (inY + outY) / 2 - .1,
-            ex - s * 2.6,
-            inY + .6,
-          )
-          ..close(),
-        _fill(_deep(hair, .25)),
+            ex,
+            angry ? 72.5 : 71.4,
+            ex + s * 1.8,
+            angry ? 71.9 : 72.2,
+          ),
+        _line(_deep(hair, .15), 1.3),
       );
     }
-    // 코: 그늘진 왼쪽 면과 콧등의 빛
-    _c.drawPath(
-      Path()
-        ..moveTo(-.5, 76.5)
-        ..quadraticBezierTo(-1.1, 79.6, -2, 81)
-        ..quadraticBezierTo(-.6, 82.6, 1.5, 81.5),
-      _line(shade.withValues(alpha: .62), .9),
-    );
-    _c.drawLine(
-      const Offset(.7, 76.4),
-      const Offset(.9, 79.6),
-      _line(const Color(0x88FFF6E4), 1),
-    );
-    _c.drawCircle(const Offset(.7, 80.4), .75, _fill(const Color(0xAAFFF6E4)));
-    // 입
+    _oval(0, 80.8, .9, .6, _fill(const Color(0x99D9796A)));
     if (eating) {
-      final open = .9 + math.sin(c.ate * 7).abs() * 1.3;
-      _oval(0, 84.6, 2.5, open + .5, _fill(const Color(0xFFB4564A)));
-      _oval(0, 84.7, 1.9, open, _fill(const Color(0xFF5E1F22)));
+      final open = 1.1 + math.sin(c.ate * 7).abs() * 1.1;
+      _oval(0, 84.2, 1.9, open, _fill(const Color(0xFF8E3A3C)));
       _oval(
         0,
-        84.6 + open * .5,
-        1.3,
-        open * .4,
-        _fill(const Color(0xFFE07A70)),
+        84.2 + open * .45,
+        1.2,
+        open * .45,
+        _fill(const Color(0xFFF29089)),
       );
-      return;
+    } else if (angry) {
+      // 뾰로통한 입
+      _c.drawPath(
+        Path()
+          ..moveTo(-1.7, 84.6)
+          ..quadraticBezierTo(0, 82.6, 1.7, 84.6),
+        _line(const Color(0xFF8E4440), 1.1),
+      );
+    } else {
+      _c.drawPath(
+        Path()
+          ..moveTo(-2.3, 83)
+          ..quadraticBezierTo(-1.1, 84.9, 0, 83.3)
+          ..quadraticBezierTo(1.1, 84.9, 2.3, 83),
+        _line(const Color(0xFF8E4440), 1),
+      );
     }
-    final bend = angry ? -1.5 : 1.3;
-    _c.drawPath(
-      Path()
-        ..moveTo(-2.9, 84.4 - bend * .35)
-        ..quadraticBezierTo(0, 84.4 + bend, 2.9, 84.4 - bend * .35)
-        ..quadraticBezierTo(0, 84.4 + bend + 1.9, -2.9, 84.4 - bend * .35)
-        ..close(),
-      _fill(const Color(0xCCD2705F)),
-    );
-    _c.drawPath(
-      Path()
-        ..moveTo(-3.2, 84.3 - bend * .4)
-        ..quadraticBezierTo(0, 84.4 + bend, 3.2, 84.3 - bend * .4),
-      _line(const Color(0xFF7E322E), .9),
-    );
-    _c.drawLine(
-      const Offset(-1, 87),
-      const Offset(1.2, 87),
-      _line(shade.withValues(alpha: .35), .7),
-    );
   }
 
   void _glasses() {
+    final frame = _line(const Color(0xFF6A4030), .95);
     for (final s in [-1, 1]) {
-      final lens = Rect.fromCenter(
-        center: Offset(s * 5, 77),
-        width: 8.2,
-        height: 6.8,
-      );
-      _round(lens, 2.8, _fill(const Color(0x22CFEFFF)));
-      _round(lens, 2.8, _line(const Color(0xFF33232C), 1.05));
-      _c.drawLine(
-        Offset(s * 5 - 2, 76.2),
-        Offset(s * 5 - .2, 74.6),
-        _line(const Color(0xAAFFFFFF), .8),
-      );
-      _c.drawLine(
-        Offset(s * 9, 76.4),
-        Offset(s * 11.6, 75.6),
-        _line(const Color(0xFF33232C), .9),
-      );
+      final at = Offset(s * 5.3, 78);
+      _c.drawCircle(at, 4.5, _fill(const Color(0x1FCFEFFF)));
+      _c.drawCircle(at, 4.5, frame);
+      _c.drawLine(Offset(s * 9.7, 77.4), Offset(s * 12, 76.8), frame);
     }
-    _c.drawArc(
-      const Rect.fromLTWH(-1.3, 75.3, 2.6, 2),
-      math.pi,
-      math.pi,
-      false,
-      _line(const Color(0xFF33232C), .9),
-    );
+    _c.drawLine(const Offset(-.9, 77.4), const Offset(.9, 77.4), frame);
   }
 
   void _vein() {
@@ -756,7 +697,7 @@ extension _People on StallPainter {
   // ---- 머리
 
   void _strands(Path p, Color hair, {bool curly = false}) {
-    _solid(p, hair, light: .1, dark: .45);
+    _solid(p, hair, light: .12, dark: .28);
     _c.save();
     _c.clipPath(p);
     if (!curly) {
@@ -817,7 +758,7 @@ extension _People on StallPainter {
           ),
         );
     }
-    _solid(p, _deep(hair, .22), dark: .6);
+    _solid(p, _deep(hair, .22), dark: .4);
     if (style == 2) {
       for (final s in [-1, 1]) {
         for (var i = 0; i < 3; i++) {
