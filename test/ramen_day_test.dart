@@ -68,17 +68,17 @@ void main() {
     expect(s.drained, true);
   });
 
-  test('손님은 18초마다 오고 40초를 기다리다 간다', () {
+  test('손님은 13초마다 오고 40초를 기다리다 간다', () {
     final day = open();
     pass(day, 1);
     expect(day.seats.whereType<Customer>().length, 1);
-    pass(day, 18);
+    pass(day, 13);
     expect(day.seats.whereType<Customer>().length, 2);
-    pass(day, 22);
+    pass(day, 27);
     expect(day.lost, 1);
   });
 
-  test('다 맞게 내면 첫날은 손님 10명, 10만 원', () {
+  test('다 맞게 내면 첫날 손님 14명에게서 보너스까지 받는다', () {
     final day = open();
     while (day.phase == Phase.open) {
       day.tick(.05);
@@ -89,14 +89,14 @@ void main() {
         expect(day.serve(i), true);
       }
     }
-    expect((day.served, day.lost, day.money), (10, 0, 100000));
+    expect((day.served, day.lost, day.money), (14, 0, 174500));
   });
 
   test('아무것도 안 해도 하루는 끝나고 손님 수가 맞는다', () {
     final day = open();
     pass(day, 230);
     expect(day.phase, Phase.over);
-    expect((day.served, day.lost, day.money), (0, 10, 0));
+    expect((day.served, day.lost, day.money), (0, 14, 0));
   });
 
   test('면이 든 그릇에 또 담으면 솥으로 돌아간다', () {
@@ -177,5 +177,28 @@ void main() {
       pass(day, 12);
       expect(day.bowl.soggy, soggy, reason: '$number일차 보온 $warm');
     }
+  });
+
+  test('완벽하면 연속 보너스가 붙고, 틀리거나 놓치면 끊긴다', () {
+    final day = open()..tick(.05);
+    Receipt serve({bool wrong = false, double waited = 20}) {
+      final c = day.seats[0] = Customer(order, 0)..waited = waited;
+      day.bowl = good(order)..scallion = !wrong;
+      day.serve(0);
+      return c.receipt!;
+    }
+
+    expect(
+      [for (var i = 0; i < 8; i++) serve().bonus],
+      [
+        0, 500, 1000, 1500, 2000, 2500, 2500, 2500, //
+      ],
+    );
+    expect((serve(wrong: true).bonus, day.combo, day.bestCombo), (0, 0, 8));
+    expect(serve(waited: 5).bonus, Balance.quickBonus);
+    expect(day.combo, 1);
+    day.seats[0] = Customer(order, 0)..waited = Balance.patience;
+    day.tick(.05);
+    expect(day.combo, 0);
   });
 }

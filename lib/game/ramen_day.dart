@@ -85,15 +85,21 @@ enum Fault { noodle, broth, topping }
 
 /// 그릇을 받은 손님의 평가.
 class Receipt {
-  const Receipt(this.faults, this.comment, [this.price = Balance.price]);
-  final int price;
+  const Receipt(
+    this.faults,
+    this.comment, {
+    this.price = Balance.price,
+    this.bonus = 0,
+  });
+  final int price, bonus;
   final Set<Fault> faults;
   final String comment;
 
   int get paid =>
       price -
       faults.length * Balance.faultCost +
-      (faults.isEmpty ? Balance.tip : 0);
+      (faults.isEmpty ? Balance.tip : 0) +
+      bonus;
 }
 
 class Customer {
@@ -165,7 +171,11 @@ class Bowl {
             : '차슈가 덜 익었어',
       );
     }
-    return Receipt(faults, comments.isEmpty ? '딱 좋아!' : comments.first, price);
+    return Receipt(
+      faults,
+      comments.isEmpty ? '딱 좋아!' : comments.first,
+      price: price,
+    );
   }
 }
 
@@ -210,6 +220,9 @@ class RamenDay {
   int money = 0;
   int served = 0;
   int lost = 0;
+
+  /// 지금 이어지는 완벽한 그릇 수. 틀리거나 손님을 놓치면 끊긴다.
+  int combo = 0, bestCombo = 0;
   final Map<Fault, int> faults = {};
 
   final List<Noodles?> pots;
@@ -254,6 +267,7 @@ class RamenDay {
         if (c.waited >= Balance.patience) {
           seats[i] = null;
           lost++;
+          combo = 0;
         }
       }
     }
@@ -383,7 +397,7 @@ class RamenDay {
   bool serve(int seat) {
     final c = seats[seat];
     if (c == null || c.receipt != null || bowl.cooked == null) return false;
-    final receipt = c.receipt = bowl.judge(c.order, c.kind.price);
+    final receipt = c.receipt = _reward(c, bowl.judge(c.order, c.kind.price));
     money += receipt.paid;
     served++;
     for (final f in receipt.faults) {
@@ -391,6 +405,25 @@ class RamenDay {
     }
     bowl = Bowl();
     return true;
+  }
+
+  /// 완벽한 그릇이면 연속과 빠르기 보너스를 얹는다.
+  Receipt _reward(Customer c, Receipt r) {
+    if (r.faults.isNotEmpty) {
+      combo = 0;
+      return r;
+    }
+    combo++;
+    bestCombo = max(bestCombo, combo);
+    final quick = c.waited <= Balance.quickWithin;
+    return Receipt(
+      r.faults,
+      quick ? '벌써 나왔어?!' : r.comment,
+      price: r.price,
+      bonus:
+          min(combo - 1, Balance.comboMax) * Balance.comboStep +
+          (quick ? Balance.quickBonus : 0),
+    );
   }
 
   /// 지금 할 일 한 줄.

@@ -9,12 +9,19 @@ import '../art/layout.dart';
 import '../art/stall_painter.dart';
 import '../game/campaign.dart';
 import '../game/ramen_day.dart';
+import '../game/sound.dart';
 
 class StallScreen extends StatefulWidget {
-  const StallScreen({super.key, required this.game, this.speed = 1});
+  const StallScreen({
+    super.key,
+    required this.game,
+    this.speed = 1,
+    this.sound,
+  });
 
   final Campaign game;
   final double speed;
+  final StallSound? sound;
 
   @override
   State<StallScreen> createState() => _StallScreenState();
@@ -23,7 +30,7 @@ class StallScreen extends StatefulWidget {
 class _StallScreenState extends State<StallScreen>
     with SingleTickerProviderStateMixin {
   final _hand = Hand();
-  final _fx = Fx();
+  late final _fx = Fx(widget.sound ?? StallSound());
   final _frame = ValueNotifier(0);
   late final Ticker _ticker;
   Duration _last = Duration.zero;
@@ -70,6 +77,10 @@ class _StallScreenState extends State<StallScreen>
     if (_pointer != null) return;
     _pointer = e.pointer;
     final at = _hand.at = e.localPosition / _scale;
+    if (Stall.speaker.contains(at)) {
+      _fx.sound.muted = !_fx.sound.muted;
+      return;
+    }
     if (_game.stage != Stage.day) return _menu(at);
     final grill = _day.rules.chashu;
     if (grill && Stall.grill.contains(at)) {

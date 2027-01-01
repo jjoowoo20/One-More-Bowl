@@ -256,7 +256,101 @@ extension _Decor on StallPainter {
         case SparkKind.heart:
           _heart(s.at, 2.8, Color.fromRGBO(255, 110, 120, fade));
         case SparkKind.star:
-          _star(s.at, 3.6, Color.fromRGBO(255, 218, 120, fade));
+          _star(s.at, 3.6, s.color.withValues(alpha: fade));
+        case SparkKind.drop:
+          _oval(
+            s.at.dx,
+            s.at.dy,
+            1.1,
+            1.5,
+            _fill(s.color.withValues(alpha: fade)),
+          );
+        case SparkKind.leek:
+          _c.save();
+          _c.translate(s.at.dx, s.at.dy);
+          _c.rotate(s.age * 15 + s.seed);
+          _c.scale(1, .45 + .55 * math.cos(s.age * 18 + s.seed).abs());
+          _ring(0, 0, s.seed, 1.25);
+          _c.restore();
+      }
+    }
+  }
+
+  void _words() {
+    for (final w in fx.words) {
+      final k = w.age / Word.life;
+      // 톡 튀어나와 살짝 떠오르다 사라진다.
+      final pop = w.age < .12
+          ? w.age / .12 * 1.3
+          : 1 + .3 * math.exp(-(w.age - .12) * 14);
+      final fade = k > .7 ? (1 - k) / .3 : 1.0;
+      _c.save();
+      _c.translate(w.at.dx.clamp(34, 286), w.at.dy - k * 10);
+      _c.rotate(-.09);
+      _c.scale(pop * (.6 + .4 * fade));
+      for (final d in const [
+        Offset(-.9, 0),
+        Offset(.9, 0),
+        Offset(0, -.9),
+        Offset(0, .9),
+        Offset(.9, 1.5), //
+      ]) {
+        _text(
+          w.text,
+          d.dx,
+          -w.size * .6 + d.dy,
+          size: w.size,
+          color: _ink,
+          align: .5,
+        );
+      }
+      _text(w.text, 0, -w.size * .6, size: w.size, color: w.color, align: .5);
+      _c.restore();
+    }
+  }
+
+  void _comboBadge() {
+    final pop = 1 + .5 * math.exp(-(fx.t - fx.lastCombo) * 6);
+    _c.save();
+    _c.translate(228, 6.8);
+    _c.scale(pop);
+    const r = Rect.fromLTWH(-19, -5.2, 38, 10.4);
+    _glow(Offset.zero, 24, const Color(0x66FF9A40));
+    _round(r, 5.2, _shade(r, const [Color(0xFFFFB84A), Color(0xFFEB6446)]));
+    _star(const Offset(-12.5, 0), 3.8, _paper);
+    _text('${day.combo}연속', 4, -4.8, size: 7.5, align: .5);
+    _c.restore();
+  }
+
+  void _speaker() {
+    const c = Offset(46, 6.8);
+    final p = _fill(fx.sound.muted ? _muted : _paper);
+    _c.drawPath(
+      Path()
+        ..moveTo(c.dx - 4, c.dy - 1.5)
+        ..lineTo(c.dx - 2, c.dy - 1.5)
+        ..lineTo(c.dx + 1, c.dy - 4)
+        ..lineTo(c.dx + 1, c.dy + 4)
+        ..lineTo(c.dx - 2, c.dy + 1.5)
+        ..lineTo(c.dx - 4, c.dy + 1.5)
+        ..close(),
+      p,
+    );
+    if (fx.sound.muted) {
+      _c.drawLine(
+        c + const Offset(-4, -4),
+        c + const Offset(4, 4),
+        _line(_red, 1.2),
+      );
+    } else {
+      for (final r in [2.6, 4.6]) {
+        _c.drawArc(
+          Rect.fromCircle(center: c + const Offset(1, 0), radius: r),
+          -.8,
+          1.6,
+          false,
+          _line(_paper, .8),
+        );
       }
     }
   }

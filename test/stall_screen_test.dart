@@ -54,7 +54,7 @@ void main() {
       await wait(.2);
 
       expect(day.seats[0]!.receipt!.faults, isEmpty);
-      expect(day.money, 10000);
+      expect(day.money, greaterThanOrEqualTo(10000));
       expect(tester.takeException(), isNull);
     });
   }

@@ -138,6 +138,7 @@ class StallPainter extends CustomPainter {
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     canvas.scale(size.width / Stall.width);
+    canvas.translate(fx.shake.dx, fx.shake.dy);
 
     final key = (day.seats.length, day.rules.chashu);
     if (_still == null || _stillKey != key) {
@@ -177,6 +178,7 @@ class StallPainter extends CustomPainter {
     _hud();
     _inHand();
     _sparks();
+    _words();
     switch (game.stage) {
       case Stage.title:
         _title();
@@ -745,7 +747,15 @@ class StallPainter extends CustomPainter {
 
     // 그릇
     _tag('그릇', 132, 117.5);
-    if (hand.held != Held.bowl) _bowl(160, 140, day.bowl);
+    if (hand.held != Held.bowl) {
+      final k = fx.squash;
+      _c.save();
+      _c.translate(160, 168);
+      _c.scale(2 - k, k);
+      _c.translate(-160, -168);
+      _bowl(160, 140, day.bowl, leeks: fx.leeksLanded);
+      _c.restore();
+    }
     if (day.rules.soggy && day.bowl.cooked != null) {
       final k = math.max(0.0, 1 - day.bowl.rested / day.rules.soggyAfter);
       _bar(
@@ -1136,7 +1146,7 @@ class StallPainter extends CustomPainter {
   }
 
   /// 옆에서 잘라 본 그릇. (x, y)는 윗면 가운데.
-  void _bowl(double x, double y, Bowl b) {
+  void _bowl(double x, double y, Bowl b, {int leeks = 8}) {
     const depth = 21.0;
     Path cup(double half, double foot, double h) => Path()
       ..moveTo(x - half, y)
@@ -1195,7 +1205,7 @@ class StallPainter extends CustomPainter {
     final m = b.chashu;
     if (m != null) _meat(x + 8, y + surface + .5, m, .85);
     if (b.scallion) {
-      for (var i = 0; i < 8; i++) {
+      for (var i = 0; i < leeks; i++) {
         _ring(x - 14 + i * 2.3, y + surface - .6 + (i % 3) * 1.1, i, .85);
       }
     }
@@ -1313,6 +1323,8 @@ class StallPainter extends CustomPainter {
     );
     _c.drawCircle(clock, .8, _fill(_ink));
 
+    _speaker();
+    if (day.combo > 1) _comboBadge();
     final money = won((fx.shown / 100).round() * 100);
     final bump = math.max(0.0, 1 - (fx.t - fx.lastSale - .6).abs() * 2.5);
     _text(money, 314, 1.2, size: 9, color: _gold, align: 1);

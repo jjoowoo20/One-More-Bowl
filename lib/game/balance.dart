@@ -2,7 +2,7 @@
 abstract final class Balance {
   // 하루
   static const dayLength = 180.0;
-  static const arrivalEvery = 18.0;
+  static const arrivalEvery = 13.0;
   static const seats = 3;
   static const lastDay = 7;
 
@@ -37,6 +37,14 @@ abstract final class Balance {
   static const studentPrice = 6000;
   static const faultCost = 2000;
   static const tip = 2000;
+
+  /// 완벽한 그릇이 이어질 때마다 붙는 돈과, 더 붙는 횟수의 끝.
+  static const comboStep = 500;
+  static const comboMax = 5;
+
+  /// 이 시간 안에 완벽하게 내면 더 받는다.
+  static const quickWithin = 15.0;
+  static const quickBonus = 500;
   static const debt = 500000;
 
   // 밤 상점
@@ -45,7 +53,7 @@ abstract final class Balance {
   static const chairCost = 80000;
 
   /// 의자를 사면 손님이 이만큼 자주 온다.
-  static const arrivalWithChair = 14.0;
+  static const arrivalWithChair = 10.0;
 
   // 확률 0..1
   static const scallionChance = .75;

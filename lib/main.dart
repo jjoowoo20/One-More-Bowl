@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'game/campaign.dart';
 import 'game/prefs_slot.dart';
+import 'game/sound.dart';
 import 'screens/stall_screen.dart';
 
 /// 개발용 스위치. 예: flutter run --dart-define=DAY=2 --dart-define=SPEED=5
@@ -19,20 +20,21 @@ Future<void> main() async {
     startingPots: _pots,
   );
   await game.load();
-  runApp(RamenApp(game: game, speed: _speed.toDouble()));
+  runApp(RamenApp(game: game, speed: _speed.toDouble(), sound: SpeakerSound()));
 }
 
 class RamenApp extends StatelessWidget {
-  const RamenApp({super.key, required this.game, this.speed = 1});
+  const RamenApp({super.key, required this.game, this.speed = 1, this.sound});
 
   final Campaign game;
   final double speed;
+  final StallSound? sound;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: '한 그릇만 더',
     debugShowCheckedModeBanner: false,
     theme: ThemeData.dark(),
-    home: StallScreen(game: game, speed: speed),
+    home: StallScreen(game: game, speed: speed, sound: sound),
   );
 }

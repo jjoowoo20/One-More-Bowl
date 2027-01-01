@@ -41,7 +41,7 @@ void main() {
       ..nextDay();
     expect(g.day.seats.length, 4);
     finishDay(g, 0);
-    expect(g.day.lost, 13);
+    expect(g.day.lost, 18);
   });
 
   test('빚을 다 갚으면 바로 끝난다', () {
