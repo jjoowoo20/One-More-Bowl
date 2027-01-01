@@ -305,8 +305,7 @@ extension _Snack on StallPainter {
   void _snackCounter(SnackDay s) {
     final d = s.dish;
     void button(Item i, Rect r) {
-      final used =
-          d.has(i) && (i != Item.batter || d.food != Food.takoyaki);
+      final used = d.has(i) && (i != Item.batter || d.food != Food.takoyaki);
       final over = hand.mouse && r.contains(hand.at);
       if (over) {
         _round(r.deflate(2), 4, _fill(const Color(0x22FFE0B0)));

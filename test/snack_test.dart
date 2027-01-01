@@ -24,6 +24,26 @@ void main() {
     expect(s.add(Item.sesame), false);
   });
 
+  test('재료가 틀리면 무엇이 잘못됐는지 헷갈리지 않게 말한다', () {
+    String serve(Item want, List<Item> put, {bool mayo = false}) {
+      final d = Dish(Food.okonomiyaki)
+        ..poured = true
+        ..added.addAll({...Food.okonomiyaki.always, ...put});
+      d.pieces.first.sides.setAll(0, [4, 4]);
+      return d
+          .judge(SnackOrder(Food.okonomiyaki, want, {if (mayo) Item.mayo}))
+          .comment;
+    }
+
+    expect(serve(Item.pork, [Item.pork]), '진짜 맛있다!');
+    expect(serve(Item.shrimp, [Item.pork]), '새우 시켰는데!');
+    expect(serve(Item.pork, [Item.shrimp]), '삼겹살 시켰는데!');
+    expect(serve(Item.pork, []), '삼겹살 안 넣었어!');
+    expect(serve(Item.pork, [Item.pork, Item.cheese]), '치즈 안 시켰어!');
+    expect(serve(Item.pork, [Item.pork, Item.mayo]), '마요 안 시켰어!');
+    expect(serve(Item.pork, [Item.pork], mayo: true), '마요 안 넣었어!');
+  });
+
   test('웍을 안 흔들면 탄다', () {
     final s = SnackDay(Food.friedRice, random: Random(1));
     [Item.oil, Item.egg, Item.rice].forEach(s.add);

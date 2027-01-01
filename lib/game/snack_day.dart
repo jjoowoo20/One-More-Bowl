@@ -186,7 +186,16 @@ class Dish {
       if (want.contains(i) == has(i)) continue;
       final fault = finish.contains(i) ? Fault.topping : Fault.broth;
       if (faults.contains(fault)) continue;
-      wrong(fault, has(i) ? '${i.label} 뺐는데?' : '${i.label} 빠졌어');
+      // 다른 주재료를 넣었으면 무엇을 시켰는지부터 말한다.
+      final swapped = food.mains.contains(i) && !has(order.main);
+      wrong(
+        fault,
+        swapped && food.mains.any(has)
+            ? '${order.main.label} 시켰는데!'
+            : has(i)
+            ? '${i.label} 안 시켰어!'
+            : '${i.label} 안 넣었어!',
+      );
     }
     return Receipt(
       faults,
