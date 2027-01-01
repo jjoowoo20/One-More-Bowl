@@ -31,8 +31,8 @@ extension _Boss on StallPainter {
     );
     // 숨 쉬고, 맛있으면 통통 튀고, 화나면 앞으로 덮친다.
     _c.scale(
-      1 + rage * .16 + hit * .07 - breath,
-      1 + rage * .16 - hit * .08 + breath,
+      .87 * (1 + rage * .16 + hit * .07 - breath),
+      .87 * (1 + rage * .16 - hit * .08 + breath),
     );
     if (f.phase == 3 && !f.won) {
       _glow(
@@ -73,7 +73,10 @@ extension _Boss on StallPainter {
       }
     }
     _c.restore();
+  }
 
+  void _bossReach(BossFight f) {
+    final c = Stall.boss.center.dx;
     final target = f.reaching;
     if (target == null) return;
     // 재료 쪽으로 뻗는 손과, 눌러서 막으라는 표시
@@ -551,9 +554,9 @@ extension _Boss on StallPainter {
     _sprite('orderCard', const Rect.fromLTRB(4, 18, 132, 102), () {
       final shape = Path()
         ..addRRect(RRect.fromRectAndRadius(r, const Radius.circular(8)))
-        ..moveTo(r.right - 1, 48)
-        ..lineTo(r.right - 1, 60)
+        ..moveTo(r.right - 2, 48)
         ..lineTo(r.right + 9, 56)
+        ..lineTo(r.right - 2, 60)
         ..close();
       _c.drawPath(
         shape.shift(const Offset(0, 1.6)),

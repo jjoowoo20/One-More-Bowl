@@ -15,6 +15,7 @@ import 'fx.dart';
 import 'layout.dart';
 
 part 'stall_boss.dart';
+part 'stall_cast.dart';
 part 'stall_decor.dart';
 part 'stall_people.dart';
 part 'stall_snack.dart';
@@ -351,6 +352,7 @@ class StallPainter extends CustomPainter {
       );
       _orderCard(fight);
       _snackCounter(fight);
+      _bossReach(fight);
       _embers();
       _bossHp(fight);
       _fightHud(fight);

@@ -253,9 +253,6 @@ extension _Snack on StallPainter {
     _panel(Stall.snackInfo);
     _panel(Stall.snackTrash);
     _panel(Stall.surface);
-    for (final x in [111.0, 209.0]) {
-      _condiments(x);
-    }
     switch (food) {
       case Food.friedRice:
         break;
