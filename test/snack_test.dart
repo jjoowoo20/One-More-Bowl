@@ -295,4 +295,27 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  test('재료마다 넣을지 뺄지 알려 준다', () {
+    final f = BossFight(Food.friedRice, random: Random(1));
+    final skipped = f.food.mains.firstWhere((i) => i != f.order.main);
+    expect(f.needOf(Item.oil), Need.now);
+    expect(f.needOf(Item.egg), Need.later);
+    expect(f.needOf(skipped), Need.never);
+    f.add(Item.oil);
+    expect(f.needOf(Item.oil), Need.done);
+    expect(f.needOf(Item.egg), Need.now);
+    expect(f.needOf(f.order.main), Need.now);
+    f.add(skipped);
+    expect(f.needOf(skipped), Need.wrong);
+  });
+
+  test('타코야끼 반죽은 선까지 차야 다 넣은 것이다', () {
+    final f = BossFight(Food.takoyaki, random: Random(1))..add(Item.oil);
+    expect(f.needOf(Item.batter), Need.now);
+    f.dish.batter = .3;
+    expect(f.needOf(Item.batter), Need.now);
+    f.dish.batter = Dish.batterLine;
+    expect(f.needOf(Item.batter), Need.done);
+  });
 }

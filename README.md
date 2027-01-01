@@ -1,11 +1,11 @@
-# 한 그릇만 더 🍜
+# Soul & Spice (소울 스파이스) 🍜
 
 > 초안입니다. 게임을 만들면서 계속 고칩니다.
 
-밤 골목 라멘 포장마차를 운영하는 게임입니다.
+천국과 지옥 사이 골목에서 천사와 악마에게 밥을 해 주는 포장마차 게임입니다.
 목표는 **날마다 오르는 할당 금액을 시간 안에 벌기**. Flutter로 만들고 있습니다.
 
-**바로 하기: https://jjoowoo20.github.io/One-More-Bowl/**
+**바로 하기: https://jjoowoo20.github.io/Soul-Spice/**
 (설치 없이 됩니다. 휴대폰은 가로로 들고 하세요.)
 
 ## 두 가지 모드
@@ -88,7 +88,9 @@ flutter test
 | `lib/game/snack_day.dart` | 도전 모드 요리 규칙 |
 | `lib/game/campaign.dart` | 챕터 진행, 할당, 상점, 저장 |
 | `lib/art/` | 화면 배치와 그림 |
-| `lib/art/stall_cast.dart` | 요괴 손님들의 생김새 |
+| `lib/art/stall_cast.dart` | 악마 손님들의 명단 (머리색, 뿔, 포즈, 표정) |
+| `lib/art/stall_demons.dart` | 악마 손님 그리기 |
+| `lib/art/portraits.dart`, `assets/customers/` | 그림 파일로 된 천사 손님 |
 | `lib/screens/` | 마우스와 터치 조작 |
 | `tool/make_sounds.py` | 효과음 합성 |
 | `assets/sounds/irasshai.wav` | 직접 녹음한 "이랏샤이마세" |

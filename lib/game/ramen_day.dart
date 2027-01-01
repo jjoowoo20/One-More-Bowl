@@ -260,6 +260,9 @@ class Customer {
 
   /// 겉모습 번호.
   final int look;
+
+  /// 얼굴의 가짓수. 그림 쪽 명단과 같아야 한다.
+  static const looks = 17;
   double waited = 0;
   double ate = 0;
   Receipt? receipt;
@@ -427,7 +430,11 @@ class RamenDay {
   /// 불판 위의 차슈와 손에 든 차슈.
   Chashu? grill, meat;
   bool pouring = false;
-  int _arrived = 0, _looks = 0;
+  int _arrived = 0;
+
+  /// 섞어 둔 손님 얼굴. 다 나오기 전에는 같은 얼굴이 또 오지 않는다.
+  final _faces = <int>[];
+  final _shuffle = Random();
 
   /// 오늘 올 진상과 단체의 시각.
   final List<double> _rudeAt = [], _groupAt = [];
@@ -715,6 +722,20 @@ class RamenDay {
     return Kind.office;
   }
 
+  int _nextFace() {
+    if (_faces.isEmpty) {
+      // 아직 앉아 있거나 줄 선 얼굴은 맨 나중에 온다.
+      final here = {
+        for (final c in [...seats.nonNulls, ...line]) c.look,
+      };
+      _faces.addAll(List.generate(Customer.looks, (i) => i)..shuffle(_shuffle));
+      _faces.sort(
+        (a, b) => (here.contains(b) ? 1 : 0) - (here.contains(a) ? 1 : 0),
+      );
+    }
+    return _faces.removeLast();
+  }
+
   Customer _newCustomer({Kind? kind, Group? group, Firmness? firmness}) {
     final who = kind ?? _anyone();
     final c = Customer(
@@ -730,7 +751,7 @@ class RamenDay {
             : Soup.tonkotsu,
         portions: who == Kind.student ? 2 : 1,
       ),
-      _looks++,
+      _nextFace(),
       who,
       group,
     );

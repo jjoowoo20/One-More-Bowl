@@ -13,12 +13,15 @@ import '../game/snack_day.dart';
 import '../game/sound.dart';
 import 'fx.dart';
 import 'layout.dart';
+import 'portraits.dart';
 
 part 'stall_boss.dart';
 part 'stall_cast.dart';
 part 'stall_decor.dart';
+part 'stall_demons.dart';
 part 'stall_people.dart';
 part 'stall_snack.dart';
+part 'stall_world.dart';
 
 enum Held { nothing, rawNoodles, strainer, bowl, meat }
 
@@ -44,6 +47,7 @@ const _noodle = Color(0xFFF6D583);
 const _noodleDark = Color(0xFFD6A24A);
 const _green = Color(0xFF6CC067);
 const _greenText = Color(0xFF2C7A3C);
+const _rose = Color(0xFFD11F45);
 const _red = Color(0xFFD1452F);
 const _orange = Color(0xFFFF9360);
 const _muted = Color(0xFFA79CAB);
@@ -413,67 +417,7 @@ class StallPainter extends CustomPainter {
   // ---- 골목
 
   void _alley() {
-    const all = Rect.fromLTWH(0, 0, 320, 116);
-    _c.drawRect(
-      all,
-      _shade(all, const [
-        Color(0xFF14173A),
-        Color(0xFF33285A),
-        Color(0xFF7A4560),
-        Color(0xFFB8674F),
-      ]),
-    );
-    for (var i = 0; i < 26; i++) {
-      _c.drawCircle(
-        Offset((i * 73 % 320).toDouble(), 15 + (i * 37 % 40)),
-        i % 3 == 0 ? .6 : .35,
-        _fill(const Color(0x99FFFFFF)),
-      );
-    }
-    if (!day.rules.rainy) _moon();
-    // 먼 건물
-    const far = [44.0, 54.0, 38.0, 50.0, 42.0, 56.0, 40.0, 52.0];
-    for (var i = 0; i < far.length; i++) {
-      final r = Rect.fromLTRB(i * 42.0 - 8, far[i], i * 42.0 + 30, 116);
-      _c.drawRect(r, _shade(r, const [Color(0xFF3B2F5E), Color(0xFF6A4062)]));
-    }
-    // 가까운 건물과 창
-    const near = [30.0, 48.0, 36.0, 52.0, 32.0, 46.0];
-    for (var i = 0; i < near.length; i++) {
-      final left = i * 58.0 - 14;
-      final r = Rect.fromLTRB(left, near[i], left + 44, 116);
-      _c.drawRRect(
-        RRect.fromRectAndCorners(
-          r,
-          topLeft: const Radius.circular(2),
-          topRight: const Radius.circular(2),
-        ),
-        _shade(r, const [Color(0xFF211C40), Color(0xFF3A2746)]),
-      );
-      for (var w = 0; w < 8; w++) {
-        final win = Rect.fromLTWH(
-          left + 7 + (w % 2) * 18,
-          near[i] + 8 + (w ~/ 2) * 15,
-          11,
-          8,
-        );
-        if (win.bottom > 112) continue;
-        final lit = (i * 5 + w * 3) % 4 == 0;
-        if (lit) _glow(win.center, 13, const Color(0x40FFB45C));
-        _round(
-          win,
-          1,
-          lit
-              ? _shade(win, const [Color(0xFFFFD98E), Color(0xFFE99A4C)])
-              : _fill(const Color(0xFF191633)),
-        );
-        _c.drawLine(
-          win.topCenter,
-          win.bottomCenter,
-          _line(const Color(0x66201830), .7),
-        );
-      }
-    }
+    _twoWorlds(rainy: day.rules.rainy);
     // 전깃줄
     for (final (a, sag) in [(18.0, 30.0), (22.0, 40.0)]) {
       _c.drawPath(
@@ -483,13 +427,7 @@ class StallPainter extends CustomPainter {
         _line(const Color(0xCC100D20), .7),
       );
     }
-    if (day.rules.rainy) {
-      _c.drawRect(all, _fill(const Color(0x66243A5C)));
-    }
     _awning();
-    // 길바닥에 깔린 따뜻한 빛
-    const low = Rect.fromLTWH(0, 84, 320, 32);
-    _c.drawRect(low, _shade(low, const [Color(0x00FFA050), Color(0x55FFA050)]));
     // 간판
     if (day.seats.length <= 3) {
       const sign = Rect.fromLTWH(3, 25, 16, 42);
@@ -503,15 +441,30 @@ class StallPainter extends CustomPainter {
     }
     // 등불
     for (final x in [111.0, 209.0]) {
-      _glow(Offset(x, 31), 44, const Color(0x80FFA040));
+      final holy = x < 160;
+      _glow(
+        Offset(x, 31),
+        40,
+        holy ? const Color(0x88FFF2B8) : const Color(0x88FF5A30),
+      );
       _c.drawLine(Offset(x, 14), Offset(x, 22), _line(_ink, .8));
       final r = Rect.fromCenter(center: Offset(x, 31), width: 17, height: 18);
       _c.drawOval(
         r,
         Paint()
-          ..shader = const RadialGradient(
-            colors: [Color(0xFFFFD58A), Color(0xFFF2693A), Color(0xFFB92E1E)],
-            stops: [0, .55, 1],
+          ..shader = RadialGradient(
+            colors: holy
+                ? const [
+                    Color(0xFFFFFFFF),
+                    Color(0xFFFFE9A8),
+                    Color(0xFFE0A93C),
+                  ]
+                : const [
+                    Color(0xFFFFC05A),
+                    Color(0xFFE0402E),
+                    Color(0xFF8E1626),
+                  ],
+            stops: const [0, .55, 1],
           ).createShader(r),
       );
       for (final dx in [3.0, 6.2]) {
@@ -568,18 +521,23 @@ class StallPainter extends CustomPainter {
 
   void _bubbleFrame(Rect r) {
     final x = r.center.dx;
-    final shape = Path()
-      ..addRRect(RRect.fromRectAndRadius(r, const Radius.circular(7)))
-      ..moveTo(x - 4, r.bottom - .5)
-      ..lineTo(x + 4, r.bottom - .5)
-      ..lineTo(x, r.bottom + 5)
-      ..close();
+    // 꼬리까지 한 줄로 이어 굵은 선이 끊기지 않게 한다.
+    final shape = Path.combine(
+      PathOperation.union,
+      Path()..addRRect(RRect.fromRectAndRadius(r, const Radius.circular(7))),
+      Path()
+        ..moveTo(x - 4, r.bottom - 1)
+        ..lineTo(x + 4, r.bottom - 1)
+        ..lineTo(x, r.bottom + 5)
+        ..close(),
+    );
     _c.drawPath(
       shape.shift(const Offset(0, 1.5)),
       _fill(const Color(0x55000000)),
     );
-    _c.drawPath(shape, _shade(r, const [Color(0xFFFFFBF0), Color(0xFFFFEBCB)]));
-    _round(r.deflate(1.4), 5.8, _line(const Color(0x55C98D4E), .6));
+    _c.drawPath(shape, _shade(r, const [Color(0xFFFFFAF2), Color(0xFFFFF1E2)]));
+    _c.drawPath(shape, _line(_Demons._navy, 1.3));
+    _round(r.deflate(2), 5.4, _line(const Color(0x66E2C3A0), .6));
   }
 
   void _bubble(Customer c, double x) {
@@ -643,14 +601,17 @@ class StallPainter extends CustomPainter {
       },
       align: .5,
     );
+    // 천사는 금빛, 악마는 붉은빛 말풍선이다.
+    final holy = _Cast.of(c).portrait != null;
+    final accent = holy ? const Color(0xFFC07C0E) : _rose;
     final names = [if (o.scallion) '파', if (o.chashu) '차슈', if (o.egg) '계란'];
     final (toppings, color) = switch (names.length) {
       _ when !day.rules.chashu =>
-        o.scallion ? ('파 올려서', _greenText) : ('파 빼고', _red),
-      0 => ('토핑 없이', _red),
-      1 => ('${names.first}만', _greenText),
-      2 => (names.join(' + '), _greenText),
-      _ => ('전부 다!', _greenText),
+        o.scallion ? ('파 올려서', accent) : ('파 빼고', _ink),
+      0 => ('토핑 없이', _ink),
+      1 => ('${names.first}만', accent),
+      2 => (names.join(' + '), accent),
+      _ => ('전부 다!', accent),
     };
     final icons = [
       if (o.scallion || !day.rules.chashu) 0,
@@ -683,8 +644,9 @@ class StallPainter extends CustomPainter {
     _bar(
       Rect.fromLTWH(r.left + 7, top + 27, w - 14, 3),
       k,
-      k < .3 ? _red : _green,
-      const Color(0xFFE3D2B6),
+      // 얼마 안 남으면 깜빡인다.
+      k < .3 && math.sin(fx.t * 12) > 0 ? const Color(0xFF7A1030) : accent,
+      holy ? const Color(0xFFDDD0C0) : const Color(0xFFF3AEBB),
     );
     _c.restore();
   }
@@ -756,7 +718,8 @@ class StallPainter extends CustomPainter {
     }
     _panel(Stall.trash);
     final seats = day.seats.length;
-    for (var i = 0; i + 1 < seats; i++) {
+    // 자리가 넷이면 손님 손을 가려서 치운다.
+    for (var i = 0; seats <= 3 && i + 1 < seats; i++) {
       _condiments((Stall.seatX(i, seats) + Stall.seatX(i + 1, seats)) / 2);
     }
     _scallionTray();
@@ -837,11 +800,21 @@ class StallPainter extends CustomPainter {
     _tag('버리기', 260, 161.5);
 
     if (game.stage == Stage.day) {
-      const r = Rect.fromLTWH(68, 101.5, 184, 12);
-      _round(r, 6, _fill(const Color(0xF01A1320)));
-      _round(r.deflate(.5), 5.5, _line(const Color(0x88FFD27A), .6));
-      _text(day.hint, 160, 102.6, size: 8, align: .5);
+      _hintBar(day.hint);
     }
+  }
+
+  /// 다음에 할 일. 손님의 손을 가리지 않게 조리대 모서리에 얹는다.
+  void _hintBar(String hint) {
+    final r = Rect.fromCenter(
+      center: const Offset(160, 111.4),
+      width: _width(hint, 7.4) + 22,
+      height: 10.6,
+    );
+    _round(r, 5.3, _fill(const Color(0xFF17122A)));
+    _round(r, 5.3, _line(_Demons._navy, 1.2));
+    _round(r.deflate(1), 4.4, _line(const Color(0x88E8DCD0), .6));
+    _text(hint, 160, 106.9, size: 7.4, align: .5);
   }
 
   void _nest(double x, double y) {
@@ -1502,26 +1475,122 @@ class StallPainter extends CustomPainter {
     );
   }
 
+  /// 굵은 테두리와 위아래로 물드는 제목 글자.
+  void _logoWord(String s, double x, double y, double size, List<Color> dye) {
+    final height = size * 1.2;
+    void put(Paint paint) {
+      TextPainter(
+          text: TextSpan(
+            text: s,
+            style: TextStyle(
+              fontSize: size,
+              height: 1.2,
+              fontWeight: FontWeight.w900,
+              fontFamily: 'Malgun Gothic',
+              foreground: paint,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )
+        ..layout()
+        ..paint(_c, Offset(x, y))
+        ..dispose();
+    }
+
+    Paint edge(Color c, double w) => _line(c, w)..strokeJoin = StrokeJoin.round;
+    put(edge(const Color(0xE6FFF6EA), 7));
+    put(edge(_Demons._navy, 4.4));
+    put(
+      Paint()
+        ..shader = ui.Gradient.linear(
+          Offset(0, y + height * .25),
+          Offset(0, y + height * .88),
+          dye,
+        ),
+    );
+  }
+
+  /// 천사의 Soul, 악마의 Spice.
+  void _logo() {
+    const size = 38.0, soul = Offset(38, 14), spice = Offset(62, 50);
+    final soulEnd = soul.dx + _width('Soul', size);
+    final spiceEnd = spice.dx + _width('Spice', size);
+
+    // 천사의 날개와 악마의 꼬리는 글자 뒤로 들어간다.
+    for (final (s, x) in [(-1.0, soul.dx + 4), (1.0, soulEnd - 2)]) {
+      for (final (dx, y, w) in const [
+        (25.0, 24.0, 10.0),
+        (24.0, 34.0, 9.0),
+        (18.0, 42.0, 8.0),
+      ]) {
+        final p = _Demons._strand((x, 44, x + s * dx, y, w, s * 1, 4))..close();
+        _c.drawPath(p, _line(const Color(0xE6FFF6EA), 4));
+        _inked(p, const Color(0xFFFFFFFF), 1.3);
+      }
+    }
+    final tail = Path()
+      ..moveTo(spiceEnd - 6, 86)
+      ..cubicTo(spiceEnd + 14, 92, spiceEnd + 18, 76, spiceEnd + 11, 68);
+    _c.drawPath(tail, _line(const Color(0xE6FFF6EA), 6.4));
+    final barb = Path()
+      ..moveTo(spiceEnd + 8, 57)
+      ..lineTo(spiceEnd + 17, 67)
+      ..lineTo(spiceEnd + 11.6, 66.6)
+      ..lineTo(spiceEnd + 6, 70.6)
+      ..close();
+    _c.drawPath(barb, _line(const Color(0xE6FFF6EA), 4));
+    _c.drawPath(tail, _line(_Demons._navy, 3.4));
+    _inked(barb, const Color(0xFFC8203F), 1.3);
+
+    // 마지막 글자 e에서 솟은 뿔
+    for (final s in const [-1.0, 1.0]) {
+      final x = spiceEnd - 10.5;
+      final horn = Path()
+        ..moveTo(x + s * 2.4, 68)
+        ..quadraticBezierTo(x + s * 7, 63, x + s * 5, 53)
+        ..quadraticBezierTo(x + s * 14.6, 59, x + s * 9.6, 72)
+        ..close();
+      _c.drawPath(horn, _line(const Color(0xE6FFF6EA), 4));
+      _inked(horn, const Color(0xFF2E2648), 1.3);
+    }
+
+    _logoWord('Spice', spice.dx, spice.dy, size, const [
+      Color(0xFFFF6A5C),
+      Color(0xFFB3153A),
+    ]);
+    _logoWord('Soul', soul.dx, soul.dy, size, const [
+      Color(0xFFFFFFFF),
+      Color(0xFFFFC94A),
+    ]);
+    _logoWord('&', 32, 57, 27, const [Color(0xFFFFD873), Color(0xFFE0334F)]);
+
+    // 머리 위의 고리
+    _c.save();
+    _c.translate(soul.dx + 11, 20);
+    _c.rotate(-.14);
+    _oval(0, 0, 13, 3.6, _line(const Color(0xE6FFF6EA), 6));
+    _oval(0, 0, 13, 3.6, _line(_Demons._navy, 4));
+    _oval(0, 0, 13, 3.6, _line(const Color(0xFFFFDF7A), 2));
+    _c.restore();
+  }
+
   void _title() {
     _dim(.5, .86);
     _heroBowl(246, 104);
-    const title = '한 그릇만 더';
-    _text(title, 27.2, 32.4, size: 31, color: const Color(0xCC5A1A10));
-    _text(title, 26, 31, size: 31);
-    _text('매일 밤 수금원이 온다', 28, 74, size: 10);
-    _text('할당을 못 채우면 끝!', 28, 87, size: 13, color: _gold);
+    _logo();
+    _text('천사도 악마도 배고픈 밤', 28, 99.5, size: 9, color: _gold);
     if (game.canResume) {
       _text(
         '챕터 ${game.number} · ${Chapter.of(game.number).title}',
         28,
-        108,
+        112,
         size: 8.5,
         color: _muted,
       );
       _button(Stall.titleMain, '이어하기');
       _button(Stall.titleSub, '처음부터');
     } else {
-      _text('스토리 20챕터', 28, 108, size: 8.5, color: _muted);
+      _text('스토리 20챕터', 28, 112, size: 8.5, color: _muted);
       _button(Stall.titleMain, '스토리 시작');
     }
     _button(Stall.titleChallenge, '보스전 도전', purple: true);
@@ -1665,7 +1734,7 @@ class StallPainter extends CustomPainter {
     _glow(const Offset(160, 52), 120, const Color(0x55FFB050));
     _confetti();
     _text('가게를 지켰다!', 160, 34, size: 26, color: _gold, align: .5);
-    _text('“할머니, 오늘도 다 팔았어요”', 160, 74, size: 11, align: .5);
+    _text('“천사와 악마가 한 상에서 웃었다”', 160, 74, size: 11, align: .5);
     _text(
       '20챕터를 모두 마쳤다 · 남은 돈 ${won(game.money)}',
       160,

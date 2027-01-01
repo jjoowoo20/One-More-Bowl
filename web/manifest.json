@@ -1,11 +1,11 @@
 {
-    "name": "한 그릇만 더",
-    "short_name": "한 그릇만 더",
+    "name": "Soul & Spice",
+    "short_name": "Soul & Spice",
     "start_url": ".",
     "display": "fullscreen",
     "background_color": "#1A1018",
     "theme_color": "#1A1018",
-    "description": "밤 골목 라멘 포장마차",
+    "description": "천사와 악마에게 밥을 해 주는 포장마차",
     "orientation": "landscape",
     "prefer_related_applications": false,
     "icons": [

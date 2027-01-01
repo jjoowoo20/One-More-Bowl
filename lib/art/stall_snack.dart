@@ -301,31 +301,86 @@ extension _Snack on StallPainter {
 
   void _snackCounter(BossFight s) {
     final d = s.dish;
+    // 먹는 동안에는 다음 주문을 모르니 표시하지 않는다.
+    final asking = s.eating <= 0 && !s.won && !s.lost;
     void button(Item i, Rect r) {
-      final used = d.has(i) && (i != Item.batter || d.food != Food.takoyaki);
-      final over = hand.mouse && r.contains(hand.at);
-      if (over) {
-        _round(r.deflate(2), 4, _fill(const Color(0x22FFE0B0)));
-        _round(r.deflate(2), 4, _line(const Color(0x99FFD9A0), .9));
+      final need = asking ? s.needOf(i) : null;
+      final box = r.deflate(2);
+      switch (need) {
+        case Need.now:
+          final k = .5 + .5 * math.sin(fx.t * 5);
+          _round(box, 4, _fill(Color.fromRGBO(255, 205, 96, .2 + .16 * k)));
+          _round(box, 4, _line(const Color(0xFFFFD45E), 1.5 + .5 * k));
+        case Need.later:
+          _round(box, 4, _fill(const Color(0x1FFFE3B0)));
+          _round(box, 4, _line(const Color(0xAAFFE3B0), 1));
+        case Need.done:
+          _round(box, 4, _fill(const Color(0x444CB05A)));
+          _round(box, 4, _line(const Color(0xFF7ED070), 1.3));
+        case Need.wrong:
+          _round(box, 4, _fill(const Color(0x66E0303A)));
+          _round(box, 4, _line(const Color(0xFFFF5A58), 1.6));
+        case Need.never || null:
+          break;
       }
-      _item(i, r.center.dx, r.top + 13, .88);
+      if (hand.mouse && r.contains(hand.at)) {
+        _round(box, 4, _fill(const Color(0x22FFE0B0)));
+      }
+      _item(i, r.center.dx, r.top + 13.5, .88);
+      final skip = need == Need.never;
+      if (skip) {
+        // 안 넣는 재료는 어둡게 죽이고 X를 긋는다.
+        _round(box, 4, _fill(const Color(0xB81A1016)));
+        for (final d in const [-1.0, 1.0]) {
+          final at = Offset(r.center.dx, r.top + 13);
+          _c.drawLine(
+            at + Offset(-6, -6 * d),
+            at + Offset(6, 6 * d),
+            _line(const Color(0xFFE0484E), 2.2),
+          );
+        }
+      }
       _text(
         i.label,
         r.center.dx,
         r.bottom - 10.5,
         size: 6.8,
-        color: used ? _green : _paper,
+        color: switch (need) {
+          Need.never => const Color(0xFF8E7A80),
+          Need.done => _green,
+          Need.wrong => const Color(0xFFFF8A80),
+          Need.now => const Color(0xFFFFE08A),
+          _ => _paper,
+        },
         align: .5,
       );
-      if (used) {
+      if (need == Need.done) {
         final at = Offset(r.right - 7, r.top + 7);
-        _c.drawCircle(at, 3.6, _fill(_greenText));
+        _c.drawCircle(at, 3.8, _fill(_greenText));
         _c.drawPath(
           Path()
             ..moveTo(at.dx - 1.7, at.dy)
             ..lineTo(at.dx - .4, at.dy + 1.5)
             ..lineTo(at.dx + 1.9, at.dy - 1.5),
           _line(_paper, 1.1),
+        );
+      }
+      final (tag, color, ink) = switch (need) {
+        Need.now => ('지금', const Color(0xFFFFD45E), const Color(0xFF4A2A10)),
+        Need.later => ('이따', const Color(0xFF6A5A62), _paper),
+        Need.wrong => ('잘못!', const Color(0xFFD02C38), _paper),
+        _ => ('', _paper, _paper),
+      };
+      if (tag.isNotEmpty) {
+        final w = _width(tag, 5.6) + 4.4;
+        _round(Rect.fromLTWH(r.left + 1, r.top + 1, w, 7.4), 2.6, _fill(color));
+        _text(
+          tag,
+          r.left + 1 + w / 2,
+          r.top + 1.2,
+          size: 5.6,
+          color: ink,
+          align: .5,
         );
       }
     }

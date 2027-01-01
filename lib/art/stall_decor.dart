@@ -4,18 +4,6 @@ part of 'stall_painter.dart';
 extension _Decor on StallPainter {
   // ---- 골목 소품
 
-  void _moon() {
-    _glow(const Offset(292, 36), 30, const Color(0x66FFE7B0));
-    _c.drawCircle(const Offset(292, 36), 8, _fill(const Color(0xFFFFEFC4)));
-    for (final (x, y, r) in [
-      (289.5, 34.0, 1.6),
-      (295.0, 38.5, 2.1),
-      (292.0, 41.0, 1.0),
-    ]) {
-      _c.drawCircle(Offset(x, y), r, _fill(const Color(0x33B58A50)));
-    }
-  }
-
   /// 가게 위에 드리운 줄무늬 차양.
   void _awning() {
     const w = 16.0, h = 9.0;
@@ -35,9 +23,14 @@ extension _Decor on StallPainter {
         p,
         _shade(
           r,
+          // 왼쪽은 천국의 금빛, 오른쪽은 지옥의 붉은빛
           i.isEven
-              ? const [Color(0xFF8E2517), Color(0xFFD9503A)]
-              : const [Color(0xFFCDB891), Color(0xFFFFF0D2)],
+              ? i < 10
+                    ? const [Color(0xFFB9852A), Color(0xFFF6CC62)]
+                    : const [Color(0xFF7A1420), Color(0xFFD5303E)]
+              : i < 10
+              ? const [Color(0xFFD8D2CC), Color(0xFFFFFDF6)]
+              : const [Color(0xFF1E1224), Color(0xFF43283E)],
         ),
       );
     }
@@ -64,15 +57,19 @@ extension _Decor on StallPainter {
       final p = _fill(const Color(0xB0241B3C));
       _c.drawPath(StallPainter._shoulders(x, y, 7.5, 118), p);
       _oval(x, y - 5.5, 4.4, 5.2, p);
-      if (i == 1) {
-        // 우산 든 사람
-        _c.drawArc(
-          Rect.fromCenter(center: Offset(x + 3, y - 10), width: 27, height: 17),
-          math.pi,
-          math.pi,
-          true,
-          _fill(const Color(0xC0502A4A)),
-        );
+      if (x < 160) {
+        _oval(x, y - 13, 4.4, 1.3, _line(const Color(0xCCFFE48A), 1.1));
+      } else {
+        for (final s in const [-1, 1]) {
+          _c.drawPath(
+            Path()
+              ..moveTo(x + s * 1.4, y - 10)
+              ..quadraticBezierTo(x + s * 4, y - 11, x + s * 4.4, y - 15.4)
+              ..quadraticBezierTo(x + s * 6.4, y - 10.6, x + s * 3.6, y - 7.4)
+              ..close(),
+            p,
+          );
+        }
       }
     }
   }
@@ -82,11 +79,7 @@ extension _Decor on StallPainter {
     for (var i = 0; i < 16; i++) {
       final k = (fx.t * (.05 + i % 4 * .012) + i * .137) % 1;
       final x = (i * 61 % 320) + math.sin(fx.t * .8 + i) * 9;
-      _glow(
-        Offset(x, 112 - k * 88),
-        2.2,
-        Color.fromRGBO(255, 190, 110, .75 * math.sin(k * math.pi)),
-      );
+      _glow(Offset(x, 112 - k * 88), 2.2, _mote(x, math.sin(k * math.pi)));
     }
   }
 
@@ -590,28 +583,6 @@ extension _Decor on StallPainter {
   }
 
   // ---- 돌발 손님
-
-  /// 단체 손님이 맞춰 두른 머리띠.
-  void _headband(double x, double sway) {
-    _c.save();
-    _c.translate(0, sway);
-    final band = Path()
-      ..moveTo(x - 12.4, 70.5)
-      ..quadraticBezierTo(x, 65.5, x + 12.4, 70.5)
-      ..lineTo(x + 12.2, 67)
-      ..quadraticBezierTo(x, 62, x - 12.2, 67)
-      ..close();
-    _c.drawPath(band, _fill(const Color(0xFFFFF4E0)));
-    _c.drawCircle(Offset(x, 66), 1.9, _fill(_red));
-    for (final d in [0.0, 3.0]) {
-      _c.drawLine(
-        Offset(x + 12, 68.6),
-        Offset(x + 17, 69 + d * 1.5),
-        _line(const Color(0xFFFFF4E0), 1.5),
-      );
-    }
-    _c.restore();
-  }
 
   void _badge(String s, Rect bubble, Color color) {
     final w = _width(s, 6.5) + 7;

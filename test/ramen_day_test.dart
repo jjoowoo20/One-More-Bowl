@@ -485,4 +485,17 @@ void main() {
     expect(top.catRest, inExclusiveRange(0, base.catRest));
     expect(top.feverTime, greaterThan(base.feverTime));
   });
+
+  test('손님 얼굴은 골고루 섞여 나온다', () {
+    final day = RamenDay(rules: const DayRules(surprises: false));
+    final seen = <int>{};
+    for (var i = 0; i < 4000 && day.phase == Phase.open; i++) {
+      day.tick(.05);
+      final now = [for (final c in day.seats.nonNulls) c.look];
+      expect(now.toSet().length, now.length, reason: '같은 얼굴이 나란히 앉았다');
+      seen.addAll(now);
+    }
+    expect(seen.length, greaterThan(4));
+    expect(seen.every((i) => i >= 0 && i < Customer.looks), isTrue);
+  });
 }

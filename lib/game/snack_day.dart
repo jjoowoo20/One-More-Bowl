@@ -211,6 +211,10 @@ class Dish {
   }
 }
 
+/// 이번 주문에서 재료를 어떻게 해야 하는지.
+/// 지금 넣기, 이따가 넣기, 다 넣음, 잘못 넣음, 넣으면 안 됨.
+enum Need { now, later, done, wrong, never }
+
 enum PopKind { add, good, bad, hit, hurt, taunt, parry }
 
 /// 그림과 소리 쪽에 알려 줄 일.
@@ -470,6 +474,18 @@ class BossFight {
         if (food.right.contains(i) && !d.cooked) return '다 굽고 나서!';
     }
     return null;
+  }
+
+  Need needOf(Item i) {
+    final wanted = order.items.contains(i);
+    if (!wanted) return dish.has(i) ? Need.wrong : Need.never;
+    final filling = food == Food.takoyaki && i == Item.batter;
+    if (filling
+        ? dish.batter >= Dish.batterLine - Dish.batterSlack
+        : dish.has(i)) {
+      return Need.done;
+    }
+    return _notYet(i) == null ? Need.now : Need.later;
   }
 
   bool add(Item i) {

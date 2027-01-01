@@ -32,7 +32,7 @@ class RamenApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: '한 그릇만 더',
+    title: 'Soul & Spice',
     debugShowCheckedModeBanner: false,
     theme: ThemeData.dark(),
     home: StallScreen(game: game, speed: speed, sound: sound),

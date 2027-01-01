@@ -1,5 +1,5 @@
 name: ramen
-description: "밤 골목 포장마차에서 날마다 할당을 채우는 요리 게임"
+description: "천사와 악마에게 밥을 해 주는 포장마차 요리 게임"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -60,6 +60,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/sounds/
+    - assets/customers/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

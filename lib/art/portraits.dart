@@ -1,0 +1,38 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/services.dart';
+
+/// 그림 파일로 된 손님. 받은 그림을 고치지 않고 그대로 찍는다.
+abstract final class Portraits {
+  static const names = [
+    'valkyrie',
+    'cupid',
+    'archangel',
+    'knight',
+    'saint',
+    'bishop',
+    'guardian',
+  ];
+
+  static final images = <String, ui.Image>{};
+  static Future<void>? _loading;
+
+  /// 처음 부를 때만 읽는다. 못 읽은 그림은 다음에 부를 때 다시 읽는다.
+  static Future<void> load() =>
+      _loading ??= _load().whenComplete(() => _loading = null);
+
+  static Future<void> _load() async {
+    for (final name in names) {
+      if (images.containsKey(name)) continue;
+      try {
+        final data = await rootBundle.load('assets/customers/$name.png');
+        final codec = await ui.instantiateImageCodec(
+          data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+        );
+        images[name] = (await codec.getNextFrame()).image;
+      } on Object {
+        // 그림 한 장이 없어도 장사는 계속한다.
+      }
+    }
+  }
+}
