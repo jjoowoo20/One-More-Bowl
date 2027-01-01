@@ -25,6 +25,11 @@ abstract final class Stall {
     return Rect.fromLTWH(potArea.left + w * i, potArea.top, w, potArea.height);
   }
 
+  static const titleMain = Rect.fromLTWH(28, 128, 88, 22);
+  static const titleSub = Rect.fromLTWH(122, 128, 70, 22);
+
+  /// 동전이 빨려 들어가는 곳.
+  static const purse = Offset(268, 7);
   static const leftButton = Rect.fromLTWH(48, 150, 108, 22);
   static const rightButton = Rect.fromLTWH(164, 150, 108, 22);
   static Rect shopRow(int i) => Rect.fromLTWH(30, 68.0 + 26 * i, 260, 23);

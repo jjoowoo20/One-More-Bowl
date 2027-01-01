@@ -21,13 +21,15 @@ void main() {
       }
 
       final pot = Stall.pot(pots - 1, pots).center;
-      await tester.tapAt(at(Stall.button.center));
+      await tester.tapAt(at(Stall.titleMain.center));
       await wait(.5);
       final day = game.day;
       final order = day.seats[0]!.order;
 
       await tester.dragFrom(
-          at(Stall.noodles(grill: false).center), at(pot) - at(Stall.noodles(grill: false).center));
+        at(Stall.noodles(grill: false).center),
+        at(pot) - at(Stall.noodles(grill: false).center),
+      );
       await wait(order.firmness.seconds);
 
       final lift = await tester.startGesture(at(pot));
@@ -45,8 +47,10 @@ void main() {
       await wait(.5);
 
       if (order.scallion) await tester.tapAt(at(Stall.scallion.center));
-      await tester.dragFrom(at(Stall.bowl.center),
-          at(Stall.seat(0, 3).center) - at(Stall.bowl.center));
+      await tester.dragFrom(
+        at(Stall.bowl.center),
+        at(Stall.seat(0, 3).center) - at(Stall.bowl.center),
+      );
       await wait(.2);
 
       expect(day.seats[0]!.receipt!.faults, isEmpty);
@@ -66,14 +70,16 @@ void main() {
       }
     }
 
-    await tester.tapAt(at(Stall.button.center));
+    await tester.tapAt(at(Stall.titleMain.center));
     await wait(.1);
     await tester.tapAt(at(Stall.grill.center));
     await wait(4);
     await tester.tapAt(at(Stall.grill.center));
     await wait(4);
     await tester.dragFrom(
-        at(Stall.grill.center), at(Stall.bowl.center) - at(Stall.grill.center));
+      at(Stall.grill.center),
+      at(Stall.bowl.center) - at(Stall.grill.center),
+    );
     expect(game.day.bowl.chashu!.good, true);
     expect(game.day.grill, null);
     expect(tester.takeException(), isNull);

@@ -68,12 +68,16 @@ void main() {
     await again.load();
     expect(again.canResume, true);
     again.resume();
-    expect((again.stage, again.number, again.money, again.gear.join()),
-        (Stage.night, 1, 60000, 'Gear.warmBowl'));
+    expect(
+      (again.stage, again.number, again.money, again.gear.join()),
+      (Stage.night, 1, 60000, 'Gear.warmBowl'),
+    );
   });
 
   test('저장이 깨져 있으면 처음부터', () async {
-    final g = Campaign(slot: MemorySlot()..data = '{"number":3,"gear":["pot"]}');
+    final g = Campaign(
+      slot: MemorySlot()..data = '{"number":3,"gear":["pot"]}',
+    );
     await g.load();
     expect((g.canResume, g.number, g.gear.length), (false, 1, 0));
     expect(g.day.phase, Phase.open);

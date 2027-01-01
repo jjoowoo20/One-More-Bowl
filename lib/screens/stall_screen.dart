@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
+import '../art/fx.dart';
 import '../art/layout.dart';
 import '../art/stall_painter.dart';
 import '../game/campaign.dart';
@@ -21,6 +23,7 @@ class StallScreen extends StatefulWidget {
 class _StallScreenState extends State<StallScreen>
     with SingleTickerProviderStateMixin {
   final _hand = Hand();
+  final _fx = Fx();
   final _frame = ValueNotifier(0);
   late final Ticker _ticker;
   Duration _last = Duration.zero;
@@ -42,22 +45,28 @@ class _StallScreenState extends State<StallScreen>
       _last = now;
       // 창이 가려졌다 돌아와도 그동안의 시간은 흐르지 않는다.
       _game.tick(math.min(dt, .1) * widget.speed);
+      _fx.tick(math.min(dt, .1), _game);
       if (_game.stage != Stage.day) _hand.held = Held.nothing;
       _frame.value++;
-    })
-      ..start();
+    })..start();
   }
 
   @override
   void dispose() {
-    PaintingBinding.instance.systemFonts
-        .removeListener(StallPainter.forgetText);
+    PaintingBinding.instance.systemFonts.removeListener(
+      StallPainter.forgetText,
+    );
     _ticker.dispose();
     _frame.dispose();
     super.dispose();
   }
 
+  void _hover(PointerHoverEvent e) => _hand
+    ..at = e.localPosition / _scale
+    ..mouse = true;
+
   void _down(PointerDownEvent e) {
+    _hand.mouse = e.kind == PointerDeviceKind.mouse;
     if (_pointer != null) return;
     _pointer = e.pointer;
     final at = _hand.at = e.localPosition / _scale;
@@ -85,9 +94,9 @@ class _StallScreenState extends State<StallScreen>
     switch (_game.stage) {
       case Stage.title:
         if (_game.canResume) {
-          if (left) _game.resume();
-          if (right) _game.newGame();
-        } else if (Stall.button.contains(at)) {
+          if (Stall.titleMain.contains(at)) _game.resume();
+          if (Stall.titleSub.contains(at)) _game.newGame();
+        } else if (Stall.titleMain.contains(at)) {
           _game.newGame();
         }
       case Stage.night:
@@ -180,10 +189,13 @@ class _StallScreenState extends State<StallScreen>
       body: LayoutBuilder(
         builder: (context, box) {
           _scale = math.min(
-              box.maxWidth / Stall.width, box.maxHeight / Stall.height);
+            box.maxWidth / Stall.width,
+            box.maxHeight / Stall.height,
+          );
           return Center(
             child: Listener(
               behavior: HitTestBehavior.opaque,
+              onPointerHover: _hover,
               onPointerDown: _down,
               onPointerMove: _move,
               onPointerUp: _up,
@@ -191,7 +203,7 @@ class _StallScreenState extends State<StallScreen>
               child: CustomPaint(
                 key: const Key('stall'),
                 size: Size(Stall.width, Stall.height) * _scale,
-                painter: StallPainter(_game, _hand, _frame),
+                painter: StallPainter(_game, _hand, _fx, _frame),
               ),
             ),
           );

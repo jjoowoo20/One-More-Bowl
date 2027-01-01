@@ -57,14 +57,14 @@ class Campaign {
   }
 
   RamenDay _makeDay() => RamenDay(
-        rules: DayRules(
-          number: number,
-          pots: max(startingPots, gear.contains(Gear.pot) ? 2 : 1),
-          chair: gear.contains(Gear.chair),
-          warmBowl: gear.contains(Gear.warmBowl),
-        ),
-        random: _random,
-      );
+    rules: DayRules(
+      number: number,
+      pots: max(startingPots, gear.contains(Gear.pot) ? 2 : 1),
+      chair: gear.contains(Gear.chair),
+      warmBowl: gear.contains(Gear.warmBowl),
+    ),
+    random: _random,
+  );
 
   Future<void> load() async {
     try {
@@ -93,13 +93,15 @@ class Campaign {
     }
   }
 
-  void _save() => _write(jsonEncode({
-        'number': number,
-        'money': money,
-        'debt': debt,
-        'night': _night,
-        'gear': [for (final g in gear) g.name],
-      }));
+  void _save() => _write(
+    jsonEncode({
+      'number': number,
+      'money': money,
+      'debt': debt,
+      'night': _night,
+      'gear': [for (final g in gear) g.name],
+    }),
+  );
 
   /// 이전 저장은 첫날을 마칠 때까지 남아 있다.
   void newGame() {

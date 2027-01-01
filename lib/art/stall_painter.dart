@@ -7,7 +7,10 @@ import 'package:flutter/rendering.dart';
 import '../game/balance.dart';
 import '../game/campaign.dart';
 import '../game/ramen_day.dart';
+import 'fx.dart';
 import 'layout.dart';
+
+part 'stall_decor.dart';
 
 enum Held { nothing, rawNoodles, strainer, bowl, meat }
 
@@ -15,6 +18,9 @@ enum Held { nothing, rawNoodles, strainer, bowl, meat }
 class Hand {
   Held held = Held.nothing;
   Offset at = Offset.zero;
+
+  /// 마우스로 가리키는 중인지. 손가락이면 가리킨 표시를 하지 않는다.
+  bool mouse = false;
 }
 
 const _ink = Color(0xFF1A1320);
@@ -28,19 +34,37 @@ const _red = Color(0xFFD1452F);
 const _orange = Color(0xFFFF9360);
 const _muted = Color(0xFFA79CAB);
 
+Paint _fill(Color c) => Paint()..color = c;
+
+Paint _line(Color c, double w) => Paint()
+  ..color = c
+  ..style = PaintingStyle.stroke
+  ..strokeWidth = w
+  ..strokeCap = StrokeCap.round
+  ..strokeJoin = StrokeJoin.round;
+
+Paint _shade(Rect r, List<Color> colors, {bool across = false}) =>
+    Paint()
+      ..shader = LinearGradient(
+        begin: across ? Alignment.centerLeft : Alignment.topCenter,
+        end: across ? Alignment.centerRight : Alignment.bottomCenter,
+        colors: colors,
+      ).createShader(r);
+
 class StallPainter extends CustomPainter {
-  StallPainter(this.game, this.hand, Listenable repaint)
-      : super(repaint: repaint);
+  StallPainter(this.game, this.hand, this.fx, Listenable repaint)
+    : super(repaint: repaint);
 
   final Campaign game;
   final Hand hand;
+  final Fx fx;
   RamenDay get day => game.day;
 
   late Canvas _c;
   static final Map<(String, double, Color), TextPainter> _texts = {};
 
   /// 움직이지 않는 배경. 날마다 한 번만 그린다.
-  static ui.Picture? _still;
+  static ui.Picture? _still, _stillCounter;
   static (int, bool)? _stillKey;
 
   /// 웹은 한글 글꼴을 나중에 받아 오므로, 도착하면 글자를 새로 짜야 한다.
@@ -51,49 +75,33 @@ class StallPainter extends CustomPainter {
     _texts.clear();
     _still?.dispose();
     _still = null;
+    _stillCounter?.dispose();
+    _stillCounter = null;
   }
 
   // ---- 붓
 
-  static Paint _fill(Color c) => Paint()..color = c;
-
-  static Paint _line(Color c, double w) => Paint()
-    ..color = c
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = w
-    ..strokeCap = StrokeCap.round
-    ..strokeJoin = StrokeJoin.round;
-
-  static Paint _shade(Rect r, List<Color> colors, {bool across = false}) =>
-      Paint()
-        ..shader = LinearGradient(
-          begin: across ? Alignment.centerLeft : Alignment.topCenter,
-          end: across ? Alignment.centerRight : Alignment.bottomCenter,
-          colors: colors,
-        ).createShader(r);
-
   void _glow(Offset at, double radius, Color color) => _c.drawCircle(
-        at,
-        radius,
-        Paint()
-          ..shader = RadialGradient(
-            colors: [color, color.withValues(alpha: 0)],
-          ).createShader(Rect.fromCircle(center: at, radius: radius)),
-      );
+    at,
+    radius,
+    Paint()
+      ..shader = RadialGradient(
+        colors: [color, color.withValues(alpha: 0)],
+      ).createShader(Rect.fromCircle(center: at, radius: radius)),
+  );
 
-  void _oval(double x, double y, double rx, double ry, Paint p) =>
-      _c.drawOval(
-          Rect.fromCenter(center: Offset(x, y), width: rx * 2, height: ry * 2),
-          p);
+  void _oval(double x, double y, double rx, double ry, Paint p) => _c.drawOval(
+    Rect.fromCenter(center: Offset(x, y), width: rx * 2, height: ry * 2),
+    p,
+  );
 
   void _round(Rect r, double radius, Paint p) =>
       _c.drawRRect(RRect.fromRectAndRadius(r, Radius.circular(radius)), p);
 
-  void _text(String s, double x, double y,
-      {double size = 8, Color color = _paper, double align = 0}) {
+  TextPainter _laidOut(String s, double size, Color color) {
     // 시계와 돈처럼 계속 바뀌는 글자가 쌓이지 않게 가끔 비운다.
     if (_texts.length > 300) forgetText();
-    final t = _texts.putIfAbsent(
+    return _texts.putIfAbsent(
       (s, size, color),
       () => TextPainter(
         text: TextSpan(
@@ -109,6 +117,19 @@ class StallPainter extends CustomPainter {
         textDirection: TextDirection.ltr,
       )..layout(),
     );
+  }
+
+  double _width(String s, double size) => _laidOut(s, size, _paper).width;
+
+  void _text(
+    String s,
+    double x,
+    double y, {
+    double size = 8,
+    Color color = _paper,
+    double align = 0,
+  }) {
+    final t = _laidOut(s, size, color);
     t.paint(_c, Offset(x - t.width * align, y));
   }
 
@@ -121,28 +142,41 @@ class StallPainter extends CustomPainter {
     final key = (day.seats.length, day.rules.chashu);
     if (_still == null || _stillKey != key) {
       _still?.dispose();
-      final recorder = ui.PictureRecorder();
-      _c = Canvas(recorder);
-      _alley();
-      final back = recorder.endRecording();
+      _stillCounter?.dispose();
+      ui.Picture record(void Function() draw) {
+        final recorder = ui.PictureRecorder();
+        _c = Canvas(recorder);
+        draw();
+        return recorder.endRecording();
+      }
+
+      final back = record(_alley), front = record(_counterBase);
       _still = back;
+      _stillCounter = front;
       _stillKey = key;
     }
     _c = canvas;
     canvas.drawPicture(_still!);
 
+    _bulbs();
+    _passersby();
     _queue();
     for (var i = 0; i < day.seats.length; i++) {
       final c = day.seats[i];
       if (c != null) _customer(c, Stall.seatX(i, day.seats.length));
     }
+    canvas.drawPicture(_stillCounter!);
+    if (day.seats.length <= 3 && game.stage != Stage.title) _luckyCat(17);
     _counter();
+    _embers();
+    _targets();
     for (var i = 0; i < day.seats.length; i++) {
       final c = day.seats[i];
       if (c != null) _bubble(c, Stall.seatX(i, day.seats.length));
     }
     _hud();
     _inHand();
+    _sparks();
     switch (game.stage) {
       case Stage.title:
         _title();
@@ -161,23 +195,27 @@ class StallPainter extends CustomPainter {
   void _alley() {
     const all = Rect.fromLTWH(0, 0, 320, 116);
     _c.drawRect(
-        all,
-        _shade(all, const [
-          Color(0xFF14173A),
-          Color(0xFF33285A),
-          Color(0xFF7A4560),
-          Color(0xFFB8674F),
-        ]));
+      all,
+      _shade(all, const [
+        Color(0xFF14173A),
+        Color(0xFF33285A),
+        Color(0xFF7A4560),
+        Color(0xFFB8674F),
+      ]),
+    );
     for (var i = 0; i < 26; i++) {
-      _c.drawCircle(Offset((i * 73 % 320).toDouble(), 15 + (i * 37 % 40)),
-          i % 3 == 0 ? .6 : .35, _fill(const Color(0x99FFFFFF)));
+      _c.drawCircle(
+        Offset((i * 73 % 320).toDouble(), 15 + (i * 37 % 40)),
+        i % 3 == 0 ? .6 : .35,
+        _fill(const Color(0x99FFFFFF)),
+      );
     }
+    _moon();
     // 먼 건물
     const far = [44.0, 54.0, 38.0, 50.0, 42.0, 56.0, 40.0, 52.0];
     for (var i = 0; i < far.length; i++) {
       final r = Rect.fromLTRB(i * 42.0 - 8, far[i], i * 42.0 + 30, 116);
-      _c.drawRect(
-          r, _shade(r, const [Color(0xFF3B2F5E), Color(0xFF6A4062)]));
+      _c.drawRect(r, _shade(r, const [Color(0xFF3B2F5E), Color(0xFF6A4062)]));
     }
     // 가까운 건물과 창
     const near = [30.0, 48.0, 36.0, 52.0, 32.0, 46.0];
@@ -185,34 +223,47 @@ class StallPainter extends CustomPainter {
       final left = i * 58.0 - 14;
       final r = Rect.fromLTRB(left, near[i], left + 44, 116);
       _c.drawRRect(
-          RRect.fromRectAndCorners(r,
-              topLeft: const Radius.circular(2),
-              topRight: const Radius.circular(2)),
-          _shade(r, const [Color(0xFF211C40), Color(0xFF3A2746)]));
+        RRect.fromRectAndCorners(
+          r,
+          topLeft: const Radius.circular(2),
+          topRight: const Radius.circular(2),
+        ),
+        _shade(r, const [Color(0xFF211C40), Color(0xFF3A2746)]),
+      );
       for (var w = 0; w < 8; w++) {
-        final win = Rect.fromLTWH(left + 7 + (w % 2) * 18,
-            near[i] + 8 + (w ~/ 2) * 15, 11, 8);
+        final win = Rect.fromLTWH(
+          left + 7 + (w % 2) * 18,
+          near[i] + 8 + (w ~/ 2) * 15,
+          11,
+          8,
+        );
         if (win.bottom > 112) continue;
         final lit = (i * 5 + w * 3) % 4 == 0;
         if (lit) _glow(win.center, 13, const Color(0x40FFB45C));
         _round(
-            win,
-            1,
-            lit
-                ? _shade(win, const [Color(0xFFFFD98E), Color(0xFFE99A4C)])
-                : _fill(const Color(0xFF191633)));
-        _c.drawLine(win.topCenter, win.bottomCenter,
-            _line(const Color(0x66201830), .7));
+          win,
+          1,
+          lit
+              ? _shade(win, const [Color(0xFFFFD98E), Color(0xFFE99A4C)])
+              : _fill(const Color(0xFF191633)),
+        );
+        _c.drawLine(
+          win.topCenter,
+          win.bottomCenter,
+          _line(const Color(0x66201830), .7),
+        );
       }
     }
     // 전깃줄
     for (final (a, sag) in [(18.0, 30.0), (22.0, 40.0)]) {
       _c.drawPath(
-          Path()
-            ..moveTo(0, a)
-            ..quadraticBezierTo(160, a + sag, 320, a - 2),
-          _line(const Color(0xCC100D20), .7));
+        Path()
+          ..moveTo(0, a)
+          ..quadraticBezierTo(160, a + sag, 320, a - 2),
+        _line(const Color(0xCC100D20), .7),
+      );
     }
+    _awning();
     // 길바닥에 깔린 따뜻한 빛
     const low = Rect.fromLTWH(0, 84, 320, 32);
     _c.drawRect(low, _shade(low, const [Color(0x00FFA050), Color(0x55FFA050)]));
@@ -220,7 +271,11 @@ class StallPainter extends CustomPainter {
     if (day.seats.length <= 3) {
       const sign = Rect.fromLTWH(3, 25, 16, 42);
       _glow(sign.center, 34, const Color(0x66FF5A3C));
-      _round(sign, 3, _shade(sign, const [Color(0xFFEF6044), Color(0xFFB9301F)]));
+      _round(
+        sign,
+        3,
+        _shade(sign, const [Color(0xFFEF6044), Color(0xFFB9301F)]),
+      );
       _round(sign.deflate(1.3), 2, _line(const Color(0xAAFFE3B0), .6));
       _text('라', 11, 30, size: 11, align: .5);
       _text('멘', 11, 46, size: 11, align: .5);
@@ -231,22 +286,29 @@ class StallPainter extends CustomPainter {
       _c.drawLine(Offset(x, 14), Offset(x, 22), _line(_ink, .8));
       final r = Rect.fromCenter(center: Offset(x, 31), width: 17, height: 18);
       _c.drawOval(
-          r,
-          Paint()
-            ..shader = const RadialGradient(
-              colors: [Color(0xFFFFD58A), Color(0xFFF2693A), Color(0xFFB92E1E)],
-              stops: [0, .55, 1],
-            ).createShader(r));
+        r,
+        Paint()
+          ..shader = const RadialGradient(
+            colors: [Color(0xFFFFD58A), Color(0xFFF2693A), Color(0xFFB92E1E)],
+            stops: [0, .55, 1],
+          ).createShader(r),
+      );
       for (final dx in [3.0, 6.2]) {
         _c.drawOval(
-            Rect.fromCenter(
-                center: r.center, width: dx * 2, height: 18),
-            _line(const Color(0x55801C10), .5));
+          Rect.fromCenter(center: r.center, width: dx * 2, height: 18),
+          _line(const Color(0x55801C10), .5),
+        );
       }
-      _round(Rect.fromCenter(center: Offset(x, 22), width: 8, height: 2.4), 1,
-          _fill(_ink));
-      _round(Rect.fromCenter(center: Offset(x, 40), width: 8, height: 2.4), 1,
-          _fill(_ink));
+      _round(
+        Rect.fromCenter(center: Offset(x, 22), width: 8, height: 2.4),
+        1,
+        _fill(_ink),
+      );
+      _round(
+        Rect.fromCenter(center: Offset(x, 40), width: 8, height: 2.4),
+        1,
+        _fill(_ink),
+      );
       _c.drawLine(Offset(x, 41), Offset(x, 46), _line(_red, 1));
     }
   }
@@ -262,8 +324,9 @@ class StallPainter extends CustomPainter {
   void _queue() {
     for (var i = math.min(day.line.length, 3) - 1; i >= 0; i--) {
       final x = 312.0 - i * 9;
-      final p = _fill(Color.lerp(
-          const Color(0xFF2B2145), const Color(0xFF493152), i / 2)!);
+      final p = _fill(
+        Color.lerp(const Color(0xFF2B2145), const Color(0xFF493152), i / 2)!,
+      );
       _c.drawPath(_shoulders(x, 86, 8, 116), p);
       _oval(x, 80, 5, 5.8, p);
     }
@@ -287,50 +350,64 @@ class StallPainter extends CustomPainter {
     final angry = !eating && c.patienceLeft < .3;
     final sway = eating
         ? math.sin(c.ate * 7) * .9
-        : math.sin(day.time * 1.6 + c.look) * .35;
+        : math.sin(fx.t * 1.6 + c.look) * .35;
 
+    // 아래에서 쑥 올라와 앉고, 다 먹으면 내려간다.
+    final rise = _presence(c);
+    _c.save();
+    _c.translate(0, (1 - rise) * 52);
+    final style = (c.look * 5 + (student ? 1 : 0)) % 4;
+    if (style == 2) {
+      _round(Rect.fromLTWH(x - 14, 68, 28, 28), 9, _fill(hair));
+    }
     // 몸
     final body = _shoulders(x, 91, 23, 118);
-    _c.drawPath(
-        body, _shade(Rect.fromLTWH(x - 23, 90, 46, 28), [suit, dark]));
+    _c.drawPath(body, _shade(Rect.fromLTWH(x - 23, 90, 46, 28), [suit, dark]));
     if (student) {
       _oval(x, 92, 11, 4.5, _fill(Color.lerp(suit, _paper, .3)!));
       _oval(x, 91, 7, 2.8, _fill(dark));
       for (final s in [-1, 1]) {
-        _c.drawLine(Offset(x + s * 3, 95), Offset(x + s * 3.6, 103),
-            _line(_paper, .9));
+        _c.drawLine(
+          Offset(x + s * 3, 95),
+          Offset(x + s * 3.6, 103),
+          _line(_paper, .9),
+        );
         _c.drawPath(
-            Path()
-              ..moveTo(x + s * 12, 94)
-              ..quadraticBezierTo(x + s * 15, 104, x + s * 14, 118),
-            _line(const Color(0xFF3E5490), 4));
+          Path()
+            ..moveTo(x + s * 12, 94)
+            ..quadraticBezierTo(x + s * 15, 104, x + s * 14, 118),
+          _line(const Color(0xFF3E5490), 4),
+        );
       }
     } else {
       _c.drawPath(
-          Path()
-            ..moveTo(x - 6, 90)
-            ..lineTo(x, 108)
-            ..lineTo(x + 6, 90)
-            ..close(),
-          _fill(_paper));
+        Path()
+          ..moveTo(x - 6, 90)
+          ..lineTo(x, 108)
+          ..lineTo(x + 6, 90)
+          ..close(),
+        _fill(_paper),
+      );
       _c.drawPath(
-          Path()
-            ..moveTo(x - 1.6, 94)
-            ..lineTo(x + 1.6, 94)
-            ..lineTo(x + 2.2, 104)
-            ..lineTo(x, 107)
-            ..lineTo(x - 2.2, 104)
-            ..close(),
-          _fill(_red));
+        Path()
+          ..moveTo(x - 1.6, 94)
+          ..lineTo(x + 1.6, 94)
+          ..lineTo(x + 2.2, 104)
+          ..lineTo(x, 107)
+          ..lineTo(x - 2.2, 104)
+          ..close(),
+        _fill(_red),
+      );
       for (final s in [-1, 1]) {
         _c.drawPath(
-            Path()
-              ..moveTo(x + s * 6, 90.5)
-              ..lineTo(x + s * 10, 98)
-              ..lineTo(x + s * 7, 99.5)
-              ..lineTo(x, 110)
-              ..close(),
-            _fill(Color.lerp(suit, dark, .55)!));
+          Path()
+            ..moveTo(x + s * 6, 90.5)
+            ..lineTo(x + s * 10, 98)
+            ..lineTo(x + s * 7, 99.5)
+            ..lineTo(x, 110)
+            ..close(),
+          _fill(Color.lerp(suit, dark, .55)!),
+        );
       }
     }
     // 목과 머리
@@ -341,55 +418,119 @@ class StallPainter extends CustomPainter {
     for (final s in [-1, 1]) {
       _oval(x + s * 11.4, 77.5, 2.3, 3, _fill(skinDark));
     }
-    final face = Rect.fromCenter(center: Offset(x, 76), width: 22.6, height: 23);
+    final face = Rect.fromCenter(
+      center: Offset(x, 76),
+      width: 22.6,
+      height: 23,
+    );
     _c.drawOval(face, _shade(face, const [Color(0xFFFFDDBA), skin]));
     for (final s in [-1, 1]) {
       _glow(Offset(x + s * 7, 80.5), 3.6, const Color(0x80F0806A));
+    }
+    if (style == 1) {
+      for (var i = -3; i <= 3; i++) {
+        _c.drawPath(
+          Path()
+            ..moveTo(x + i * 3.6 - 3.4, 67)
+            ..lineTo(x + i * 4.6, 56.5 + i.abs() * 1.8)
+            ..lineTo(x + i * 3.6 + 3.4, 67)
+            ..close(),
+          _fill(hair),
+        );
+      }
+    } else if (style == 3) {
+      for (var i = -3; i <= 3; i++) {
+        _c.drawCircle(Offset(x + i * 4, 64 + i * i * .8), 4.6, _fill(hair));
+      }
     }
     // 앞머리. 손님마다 가르마 방향이 다르다.
     _c.save();
     _c.translate(x, 0);
     if (c.look.isOdd) _c.scale(-1, 1);
     _c.drawPath(
-        Path()
-          ..moveTo(-12.6, 77)
-          ..cubicTo(-15, 56.5, 15, 56.5, 12.6, 77)
-          ..cubicTo(11.6, 71.5, 9, 69, 5.5, 68)
-          ..quadraticBezierTo(-1, 72, -6.5, 68.5)
-          ..quadraticBezierTo(-10.5, 71, -12.6, 77)
-          ..close(),
-        _fill(hair));
+      Path()
+        ..moveTo(-12.6, 77)
+        ..cubicTo(-15, 56.5, 15, 56.5, 12.6, 77)
+        ..cubicTo(11.6, 71.5, 9, 69, 5.5, 68)
+        ..quadraticBezierTo(-1, 72, -6.5, 68.5)
+        ..quadraticBezierTo(-10.5, 71, -12.6, 77)
+        ..close(),
+      _fill(hair),
+    );
     _c.drawPath(
-        Path()
-          ..moveTo(-7.5, 65.5)
-          ..quadraticBezierTo(-1, 61.5, 6, 64.5),
-        _line(const Color(0x40FFFFFF), 1.3));
+      Path()
+        ..moveTo(-7.5, 65.5)
+        ..quadraticBezierTo(-1, 61.5, 6, 64.5),
+      _line(const Color(0x40FFFFFF), 1.3),
+    );
     _c.restore();
     // 눈, 눈썹, 입
     for (final s in [-1, 1]) {
       final ex = x + s * 4.7;
       if (eating) {
         _c.drawArc(
-            Rect.fromCenter(
-                center: Offset(ex, 78), width: 4, height: happy ? 3.6 : 1.6),
-            math.pi, math.pi, false, _line(_ink, 1));
+          Rect.fromCenter(
+            center: Offset(ex, 78),
+            width: 4,
+            height: happy ? 3.6 : 1.6,
+          ),
+          math.pi,
+          math.pi,
+          false,
+          _line(_ink, 1),
+        );
       } else {
         _oval(ex, 77, 1.35, 1.9, _fill(_ink));
-        _c.drawCircle(Offset(ex + .5, 76.3), .5, _fill(const Color(0xFFFFFFFF)));
+        _c.drawCircle(
+          Offset(ex + .5, 76.3),
+          .5,
+          _fill(const Color(0xFFFFFFFF)),
+        );
       }
-      _c.drawLine(Offset(ex - s * 1.9, angry ? 74.2 : 73),
-          Offset(ex + s * 1.9, angry ? 72.3 : 73.2), _line(hair, .9));
+      _c.drawLine(
+        Offset(ex - s * 1.9, angry ? 74.2 : 73),
+        Offset(ex + s * 1.9, angry ? 72.3 : 73.2),
+        _line(hair, .9),
+      );
     }
     if (eating) {
-      _oval(x, 83, 2, 1.2 + math.sin(c.ate * 7).abs() * .9,
-          _fill(const Color(0xFF8C3A32)));
+      _oval(
+        x,
+        83,
+        2,
+        1.2 + math.sin(c.ate * 7).abs() * .9,
+        _fill(const Color(0xFF8C3A32)),
+      );
     } else {
       _c.drawPath(
-          Path()
-            ..moveTo(x - 2.4, angry ? 84.2 : 82.6)
-            ..quadraticBezierTo(x, angry ? 82 : 84.6, x + 2.4,
-                angry ? 84.2 : 82.6),
-          _line(const Color(0xFF8C3A32), .9));
+        Path()
+          ..moveTo(x - 2.4, angry ? 84.2 : 82.6)
+          ..quadraticBezierTo(
+            x,
+            angry ? 82 : 84.6,
+            x + 2.4,
+            angry ? 84.2 : 82.6,
+          ),
+        _line(const Color(0xFF8C3A32), .9),
+      );
+    }
+    if (c.look % 4 == 2) {
+      for (final s in [-1, 1]) {
+        _round(
+          Rect.fromCenter(
+            center: Offset(x + s * 4.9, 77.4),
+            width: 7.4,
+            height: 6.4,
+          ),
+          2.4,
+          _line(const Color(0xFF3A2A36), .9),
+        );
+      }
+      _c.drawLine(
+        Offset(x - 1.2, 77),
+        Offset(x + 1.2, 77),
+        _line(const Color(0xFF3A2A36), .9),
+      );
     }
     if (angry) {
       _oval(x + 12.5, 69, 1.4, 2.1, _fill(const Color(0xFFA9DDF2)));
@@ -398,83 +539,147 @@ class StallPainter extends CustomPainter {
 
     if (eating) {
       _c.drawPath(
-          Path()
-            ..moveTo(x - 12, 99)
-            ..cubicTo(x - 11, 106, x - 6, 109, x - 5, 109)
-            ..lineTo(x + 5, 109)
-            ..cubicTo(x + 6, 109, x + 11, 106, x + 12, 99)
-            ..close(),
-          _shade(Rect.fromLTWH(x - 12, 99, 24, 10),
-              const [Color(0xFFD9523A), Color(0xFF97281B)]));
+        Path()
+          ..moveTo(x - 12, 99)
+          ..cubicTo(x - 11, 106, x - 6, 109, x - 5, 109)
+          ..lineTo(x + 5, 109)
+          ..cubicTo(x + 6, 109, x + 11, 106, x + 12, 99)
+          ..close(),
+        _shade(Rect.fromLTWH(x - 12, 99, 24, 10), const [
+          Color(0xFFD9523A),
+          Color(0xFF97281B),
+        ]),
+      );
       _oval(x, 99, 12, 2.2, _fill(_paper));
       _oval(x, 99.2, 10.4, 1.6, _fill(const Color(0xFFB9662F)));
       final lift = math.sin(c.ate * 7) * 2;
       for (final d in [0.0, 2.0]) {
-        _c.drawLine(Offset(x + 3 + d, 96 + lift), Offset(x + 15 + d, 89 + lift),
-            _line(const Color(0xFF6B3A22), .9));
+        _c.drawLine(
+          Offset(x + 3 + d, 96 + lift),
+          Offset(x + 15 + d, 89 + lift),
+          _line(const Color(0xFF6B3A22), .9),
+        );
       }
       _steam(x, 96);
     }
+    _c.restore();
+  }
+
+  static double _presence(Customer c) {
+    final come = (c.waited + c.ate) / .4;
+    final go = (Balance.eatTime - c.ate) / .35;
+    final k = math.min(come, go).clamp(0.0, 1.0);
+    return 1 - math.pow(1 - k, 3).toDouble();
   }
 
   void _bubble(Customer c, double x) {
     const w = 73.0, top = 17.5, h = 33.0;
     final r = Rect.fromLTWH(x - w / 2, top, w, h);
+    final pop = _presence(c);
+    if (pop <= .02) return;
+    _c.save();
+    _c.translate(x, 56);
+    _c.scale(pop);
+    _c.translate(-x, -56);
     final shape = Path()
       ..addRRect(RRect.fromRectAndRadius(r, const Radius.circular(7)))
       ..moveTo(x - 4, r.bottom - .5)
       ..lineTo(x + 4, r.bottom - .5)
       ..lineTo(x, r.bottom + 5)
       ..close();
-    _c.drawPath(shape.shift(const Offset(0, 1.5)), _fill(const Color(0x55000000)));
-    _c.drawPath(shape, _fill(_paper));
+    _c.drawPath(
+      shape.shift(const Offset(0, 1.5)),
+      _fill(const Color(0x55000000)),
+    );
+    _c.drawPath(shape, _shade(r, const [Color(0xFFFFFBF0), Color(0xFFFFEBCB)]));
+    _round(r.deflate(1.4), 5.8, _line(const Color(0x55C98D4E), .6));
 
     final receipt = c.receipt;
     if (receipt != null) {
-      _text('+${won(receipt.paid)}', x, top + 3,
-          size: 10.5,
-          color: receipt.faults.isEmpty ? _greenText : _red,
-          align: .5);
+      _text(
+        '+${won(receipt.paid)}',
+        x,
+        top + 3,
+        size: 10.5,
+        color: receipt.faults.isEmpty ? _greenText : _red,
+        align: .5,
+      );
       _text(receipt.comment, x, top + 18, size: 8.5, color: _ink, align: .5);
+      _c.restore();
       return;
     }
     final o = c.order;
-    _text('${o.portions > 1 ? '곱빼기' : '쇼유'} · ${o.firmness.label}', x,
-        top + 2.5,
-        size: 9, color: _ink, align: .5);
+    _text(
+      '${o.portions > 1 ? '곱빼기' : '쇼유'} · ${o.firmness.label}',
+      x,
+      top + 2.5,
+      size: 9,
+      color: _ink,
+      align: .5,
+    );
     final (toppings, color) = switch ((o.scallion, o.chashu)) {
-      _ when !day.rules.chashu => o.scallion
-          ? ('파 올려서', _greenText)
-          : ('파 빼고', _red),
+      _ when !day.rules.chashu =>
+        o.scallion ? ('파 올려서', _greenText) : ('파 빼고', _red),
       (true, true) => ('파 + 차슈', _greenText),
       (true, false) => ('파만', _greenText),
       (false, true) => ('차슈만', _greenText),
       (false, false) => ('토핑 없이', _red),
     };
-    _text(toppings, x, top + 14.5, size: 8, color: color, align: .5);
+    final icons = [if (o.scallion || !day.rules.chashu) 0, if (o.chashu) 1];
+    final wide = _width(toppings, 8) + icons.length * 10;
+    var ix = x - wide / 2 + 4;
+    for (final icon in icons) {
+      final at = Offset(ix, top + 20);
+      if (icon == 0) {
+        _ring(at.dx - 1.5, at.dy - 1, 0, .95);
+        _ring(at.dx + 1.7, at.dy + 1, 1, .95);
+        if (!o.scallion) {
+          _c.drawLine(
+            at + const Offset(-4, -3.4),
+            at + const Offset(4, 3.4),
+            _line(_red, 1.1),
+          );
+        }
+      } else {
+        _meat(at.dx, at.dy, Chashu()..sides.setAll(0, [4, 4]), .4);
+      }
+      ix += 10;
+    }
+    _text(toppings, x + wide / 2, top + 14.5, size: 8, color: color, align: 1);
     final k = c.patienceLeft;
-    _bar(Rect.fromLTWH(r.left + 7, top + 27, w - 14, 3), k,
-        k < .3 ? _red : _green, const Color(0xFFE3D2B6));
+    _bar(
+      Rect.fromLTWH(r.left + 7, top + 27, w - 14, 3),
+      k,
+      k < .3 ? _red : _green,
+      const Color(0xFFE3D2B6),
+    );
+    _c.restore();
   }
 
   void _bar(Rect r, double k, Color color, Color back) {
     final radius = r.height / 2;
     _round(r, radius, _fill(back));
     if (k > 0) {
-      _round(Rect.fromLTWH(r.left, r.top, math.max(r.height, r.width * k),
-          r.height), radius, _fill(color));
+      _round(
+        Rect.fromLTWH(r.left, r.top, math.max(r.height, r.width * k), r.height),
+        radius,
+        _fill(color),
+      );
     }
   }
 
   /// 천천히 퍼지며 사라지는 김.
   void _steam(double x, double y, [double size = 1]) {
     for (var i = 0; i < 4; i++) {
-      final k = (day.time * .45 + i / 4) % 1;
+      final k = (fx.t * .45 + i / 4) % 1;
       _glow(
-          Offset(x + (i - 1.5) * 4 * size + math.sin(day.time * 1.5 + i * 2) * 2,
-              y - k * 17 * size),
-          (3 + k * 5) * size,
-          Color.fromRGBO(255, 244, 228, .34 * math.sin(k * math.pi)));
+        Offset(
+          x + (i - 1.5) * 4 * size + math.sin(fx.t * 1.5 + i * 2) * 2,
+          y - k * 17 * size,
+        ),
+        (3 + k * 5) * size,
+        Color.fromRGBO(255, 244, 228, .34 * math.sin(k * math.pi)),
+      );
     }
   }
 
@@ -482,18 +687,26 @@ class StallPainter extends CustomPainter {
 
   void _panel(Rect r) {
     final inner = r.deflate(2);
-    _round(inner, 4,
-        _shade(inner, const [Color(0xFF3A2219), Color(0xFF52301F)]));
+    _round(
+      inner,
+      4,
+      _shade(inner, const [Color(0xFF3A2219), Color(0xFF52301F)]),
+    );
     _round(inner, 4, _line(const Color(0x33FFC98A), .5));
   }
 
-  void _counter() {
+  void _counterBase() {
     const wood = Rect.fromLTWH(0, 111, 320, 69);
     _c.drawRect(
-        wood, _shade(wood, const [Color(0xFF9A5E36), Color(0xFF5E3520)]));
+      wood,
+      _shade(wood, const [Color(0xFF9A5E36), Color(0xFF5E3520)]),
+    );
+    _woodGrain();
     const edge = Rect.fromLTWH(0, 110, 320, 4);
     _c.drawRect(
-        edge, _shade(edge, const [Color(0xFFE2A266), Color(0xFF9A5E36)]));
+      edge,
+      _shade(edge, const [Color(0xFFE2A266), Color(0xFF9A5E36)]),
+    );
     final grill = day.rules.chashu;
     _panel(Stall.noodles(grill: grill));
     if (grill) _panel(Stall.grill);
@@ -502,7 +715,15 @@ class StallPainter extends CustomPainter {
     _panel(Stall.broth);
     _panel(Stall.scallion);
     _panel(Stall.trash);
+    final seats = day.seats.length;
+    for (var i = 0; i + 1 < seats; i++) {
+      _condiments((Stall.seatX(i, seats) + Stall.seatX(i + 1, seats)) / 2);
+    }
+    _scallionTray();
+  }
 
+  void _counter() {
+    final grill = day.rules.chashu;
     // 면
     if (grill) {
       _nest(32, 132);
@@ -515,43 +736,56 @@ class StallPainter extends CustomPainter {
         _nest(x, y);
       }
     }
-    _text('면', 6, 118);
+    _tag('면', 4, 117.5);
     if (grill) _grill();
     for (var i = 0; i < day.pots.length; i++) {
       _pot(i);
     }
-    _text('솥', 70, 118);
+    _tag('솥', 68, 117.5);
 
     // 그릇
-    _text('그릇', 134, 118);
+    _tag('그릇', 132, 117.5);
     if (hand.held != Held.bowl) _bowl(160, 140, day.bowl);
     if (day.rules.soggy && day.bowl.cooked != null) {
       final k = math.max(0.0, 1 - day.bowl.rested / day.rules.soggyAfter);
-      _bar(const Rect.fromLTWH(140, 172, 40, 3), k, k < .35 ? _red : _green,
-          const Color(0xFF1E1218));
+      _bar(
+        const Rect.fromLTWH(140, 172, 40, 3),
+        k,
+        k < .35 ? _red : _green,
+        const Color(0xFF1E1218),
+      );
     }
 
     _brothPot();
-    _text('육수', 198, 118);
-    _scallionTray();
-    _text('파', 262, 118);
+    _tag('육수', 196, 117.5);
+    _tag('파', 260, 117.5);
 
     // 버리는 통
     const bin = Rect.fromLTWH(294, 163, 15, 13);
     _round(bin, 2, _shade(bin, const [Color(0xFF9AA0AE), Color(0xFF5F6473)]));
     for (final x in [298.5, 301.5, 304.5]) {
       _c.drawLine(
-          Offset(x, 166), Offset(x, 173), _line(const Color(0x55201820), .8));
+        Offset(x, 166),
+        Offset(x, 173),
+        _line(const Color(0x55201820), .8),
+      );
     }
-    _round(const Rect.fromLTWH(292, 159.5, 19, 2.8), 1.4,
-        _fill(const Color(0xFFBDC2CE)));
-    _round(const Rect.fromLTWH(299, 157.8, 5, 2), 1,
-        _fill(const Color(0xFFBDC2CE)));
-    _text('버리기', 263, 162, size: 7);
+    _round(
+      const Rect.fromLTWH(292, 159.5, 19, 2.8),
+      1.4,
+      _fill(const Color(0xFFBDC2CE)),
+    );
+    _round(
+      const Rect.fromLTWH(299, 157.8, 5, 2),
+      1,
+      _fill(const Color(0xFFBDC2CE)),
+    );
+    _tag('버리기', 260, 161.5);
 
     if (game.stage == Stage.day) {
       const r = Rect.fromLTWH(68, 101.5, 184, 12);
-      _round(r, 6, _fill(const Color(0xE61A1320)));
+      _round(r, 6, _fill(const Color(0xF01A1320)));
+      _round(r.deflate(.5), 5.5, _line(const Color(0x88FFD27A), .6));
       _text(day.hint, 160, 102.6, size: 8, align: .5);
     }
   }
@@ -562,16 +796,24 @@ class StallPainter extends CustomPainter {
     _c.drawOval(r, _shade(r, const [_noodle, _noodleDark]));
     for (var i = 0; i < 4; i++) {
       _c.drawArc(
-          Rect.fromCenter(
-              center: Offset(x + (i.isEven ? -.6 : .6), y - .5),
-              width: 15.5 - i * 3.6, height: 9.5 - i * 2.2),
-          i * 1.3, 4.6, false,
-          _line(i.isEven ? const Color(0xFFFFEBB0) : _noodleDark, .8));
+        Rect.fromCenter(
+          center: Offset(x + (i.isEven ? -.6 : .6), y - .5),
+          width: 15.5 - i * 3.6,
+          height: 9.5 - i * 2.2,
+        ),
+        i * 1.3,
+        4.6,
+        false,
+        _line(i.isEven ? const Color(0xFFFFEBB0) : _noodleDark, .8),
+      );
     }
   }
 
   static const _steel = [
-    Color(0xFF4E5361), Color(0xFFB3B9C6), Color(0xFF7C8291), Color(0xFF3F4350), //
+    Color(0xFF4E5361),
+    Color(0xFFB3B9C6),
+    Color(0xFF7C8291),
+    Color(0xFF3F4350), //
   ];
 
   void _vessel(double x, double half, double top, double bottom) {
@@ -579,17 +821,22 @@ class StallPainter extends CustomPainter {
     final r = Rect.fromLTRB(x - half, top, x + half, bottom + lip);
     _oval(x, bottom + lip * .8, half + 1, lip, _fill(const Color(0x66000000)));
     _c.drawPath(
-        Path()
-          ..moveTo(r.left, top)
-          ..arcTo(
-              Rect.fromCenter(
-                  center: Offset(x, bottom),
-                  width: half * 2 - 2,
-                  height: lip * 2),
-              math.pi, -math.pi, false)
-          ..lineTo(r.right, top)
-          ..close(),
-        _shade(r, _steel, across: true));
+      Path()
+        ..moveTo(r.left, top)
+        ..arcTo(
+          Rect.fromCenter(
+            center: Offset(x, bottom),
+            width: half * 2 - 2,
+            height: lip * 2,
+          ),
+          math.pi,
+          -math.pi,
+          false,
+        )
+        ..lineTo(r.right, top)
+        ..close(),
+      _shade(r, _steel, across: true),
+    );
     _oval(x, top, half + 1, lip + .8, _fill(const Color(0xFFD5DAE4)));
   }
 
@@ -600,95 +847,174 @@ class StallPainter extends CustomPainter {
     final cooked = inside?.cooked;
     final lip = half * .26;
     _vessel(x, half, 139, 155);
-    final water =
-        Rect.fromCenter(center: Offset(x, 139), width: half * 2 - 2, height: lip * 2 - .6);
+    final water = Rect.fromCenter(
+      center: Offset(x, 139),
+      width: half * 2 - 2,
+      height: lip * 2 - .6,
+    );
     _c.drawOval(
-        water, _shade(water, const [Color(0xFF6FA9B8), Color(0xFFBCE3E6)]));
+      water,
+      _shade(water, const [Color(0xFF6FA9B8), Color(0xFFBCE3E6)]),
+    );
     if (cooked != null) {
       _c.save();
       _c.clipPath(Path()..addOval(water));
       for (var n = 0; n < 7; n++) {
         final y = 139 - lip * .55 + n * lip * .2;
-        final shift = math.sin(day.time * 3 + n) * 1.2;
+        final shift = math.sin(fx.t * 3 + n) * 1.2;
         _c.drawPath(
-            Path()
-              ..moveTo(x - half * .68 + shift, y)
-              ..quadraticBezierTo(x - half * .3, y - 2, x + shift, y)
-              ..quadraticBezierTo(x + half * .35, y + 2, x + half * .68 + shift, y),
-            _line(n.isEven ? _noodle : _noodleDark, 1));
+          Path()
+            ..moveTo(x - half * .68 + shift, y)
+            ..quadraticBezierTo(x - half * .3, y - 2, x + shift, y)
+            ..quadraticBezierTo(
+              x + half * .35,
+              y + 2,
+              x + half * .68 + shift,
+              y,
+            ),
+          _line(n.isEven ? _noodle : _noodleDark, 1),
+        );
       }
       for (var b = 0; b < 7; b++) {
-        final k = (day.time * 1.7 + b * .31) % 1;
+        final k = (fx.t * 1.7 + b * .31) % 1;
         _c.drawCircle(
-            Offset(x - half * .75 + (b * 37 % 100) / 100 * half * 1.5,
-                139 - lip * .5 + (b * 53 % 100) / 100 * lip),
-            .6 + k * 1.3,
-            _line(Color.fromRGBO(255, 255, 255, .85 * (1 - k)), .6));
+          Offset(
+            x - half * .75 + (b * 37 % 100) / 100 * half * 1.5,
+            139 - lip * .5 + (b * 53 % 100) / 100 * lip,
+          ),
+          .6 + k * 1.3,
+          _line(Color.fromRGBO(255, 255, 255, .85 * (1 - k)), .6),
+        );
       }
       _c.restore();
       _steam(x, 134, day.pots.length == 1 ? 1.1 : .8);
     }
     if (inside != null && inside.portions > 1) {
-      _round(Rect.fromCenter(center: Offset(x, 150), width: 23, height: 9), 4.5,
-          _fill(const Color(0xCC1A1320)));
+      _round(
+        Rect.fromCenter(center: Offset(x, 150), width: 23, height: 9),
+        4.5,
+        _fill(const Color(0xCC1A1320)),
+      );
       _text('곱빼기', x, 145.8, size: 6.5, color: _gold, align: .5);
     }
 
     // 익힘 막대: 초록 칸이 '꼬들'과 '보통'.
     const full = 12.0;
     final w = half * 2, left = x - half;
-    _round(Rect.fromLTWH(left, 164.5, w, 4.5), 2.2, _fill(const Color(0xFF1E1218)));
+    _round(
+      Rect.fromLTWH(left, 164.5, w, 4.5),
+      2.2,
+      _fill(const Color(0xFF1E1218)),
+    );
     for (final f in Firmness.values) {
       _round(
-          Rect.fromLTWH(left + (f.seconds - Balance.cookSlack) / full * w, 164.5,
-              Balance.cookSlack * 2 / full * w, 4.5),
-          1, _fill(_green));
+        Rect.fromLTWH(
+          left + (f.seconds - Balance.cookSlack) / full * w,
+          164.5,
+          Balance.cookSlack * 2 / full * w,
+          4.5,
+        ),
+        1,
+        _fill(_green),
+      );
       final one = day.pots.length == 1;
-      _text(one ? f.label : f.label[0], left + f.seconds / full * w, 169.5,
-          size: 6, align: one ? .5 : (f == Firmness.firm ? .8 : .2));
+      _text(
+        one ? f.label : f.label[0],
+        left + f.seconds / full * w,
+        169.5,
+        size: 6,
+        align: one ? .5 : (f == Firmness.firm ? .8 : .2),
+      );
     }
     if (cooked != null) {
+      final ready = Firmness.values.any(
+        (f) => (cooked - f.seconds).abs() <= Balance.cookSlack,
+      );
+      final over = cooked > Balance.normalTime + Balance.cookSlack;
+      if (ready || over) {
+        _alert(Offset(left + math.min(cooked / full, 1) * w, 166.7), over);
+      }
       _needle(left + math.min(cooked / full, 1) * w, 163, 170.5, cooked > full);
     }
+  }
+
+  void _alert(Offset at, bool late) {
+    final k = .6 + .4 * math.sin(fx.t * 12);
+    _glow(
+      at,
+      13,
+      late
+          ? Color.fromRGBO(255, 70, 50, .8 * k)
+          : Color.fromRGBO(150, 255, 140, .8 * k),
+    );
   }
 
   void _needle(double x, double top, double bottom, bool late) {
     _c.drawLine(Offset(x, top), Offset(x, bottom), _line(_ink, 2.8));
     _c.drawLine(
-        Offset(x, top), Offset(x, bottom), _line(late ? _red : _paper, 1.5));
+      Offset(x, top),
+      Offset(x, bottom),
+      _line(late ? _red : _paper, 1.5),
+    );
   }
 
   void _brothPot() {
     _vessel(224, 23, 144, 164);
     final soup = Rect.fromCenter(
-        center: const Offset(224, 144), width: 44, height: 11.6);
+      center: const Offset(224, 144),
+      width: 44,
+      height: 11.6,
+    );
     _c.drawOval(
-        soup, _shade(soup, const [Color(0xFF7E3B18), Color(0xFFC9793A)]));
+      soup,
+      _shade(soup, const [Color(0xFF7E3B18), Color(0xFFC9793A)]),
+    );
     for (var i = 0; i < 6; i++) {
-      _oval(211 + i * 5.2, 143 + math.sin(i * 2.3) * 2.6, 1.7, .9,
-          _line(const Color(0xAAFFD08A), .5));
+      _oval(
+        211 + i * 5.2,
+        143 + math.sin(i * 2.3) * 2.6,
+        1.7,
+        .9,
+        _line(const Color(0xAAFFD08A), .5),
+      );
     }
     _steam(224, 139, 1.1);
     if (day.pouring) {
       // 국자로 붓는 줄기
-      _c.drawLine(const Offset(175, 129), const Offset(187, 113),
-          _line(const Color(0xFFC9CED9), 1.8));
+      _c.drawLine(
+        const Offset(175, 129),
+        const Offset(187, 113),
+        _line(const Color(0xFFC9CED9), 1.8),
+      );
       _c.drawPath(
-          Path()
-            ..moveTo(165, 134)
-            ..quadraticBezierTo(163.2, 138, 163.5, 146),
-          _line(const Color(0xFFC9793A), 2.6));
+        Path()
+          ..moveTo(165, 134)
+          ..quadraticBezierTo(163.2, 138, 163.5, 146),
+        _line(const Color(0xFFC9793A), 2.6),
+      );
       const cup = Rect.fromLTWH(164, 127, 13, 9);
-      _c.drawArc(cup, 0, math.pi, true,
-          _shade(cup, const [Color(0xFFE2E6EE), Color(0xFF7C8291)]));
+      _c.drawArc(
+        cup,
+        0,
+        math.pi,
+        true,
+        _shade(cup, const [Color(0xFFE2E6EE), Color(0xFF7C8291)]),
+      );
       _oval(170.5, 131.5, 6.5, 1.8, _fill(const Color(0xFFC9793A)));
     } else {
-      _c.drawLine(const Offset(233, 143), const Offset(241, 121),
-          _line(const Color(0xFFC9CED9), 1.8));
+      _c.drawLine(
+        const Offset(233, 143),
+        const Offset(241, 121),
+        _line(const Color(0xFFC9CED9), 1.8),
+      );
     }
   }
 
-  static const _leek = [Color(0xFF4FA24E), Color(0xFF8FD07A), Color(0xFFC9EBA9)];
+  static const _leek = [
+    Color(0xFF4FA24E),
+    Color(0xFF8FD07A),
+    Color(0xFFC9EBA9),
+  ];
 
   void _ring(double x, double y, int i, [double size = 1]) {
     _oval(x, y, 1.9 * size, 1.4 * size, _line(_leek[i % 3], 1.1 * size));
@@ -700,7 +1026,11 @@ class StallPainter extends CustomPainter {
     _round(r, 4, _shade(r, const [Color(0xFFDDE1EA), Color(0xFF9DA3B2)]));
     _round(r.deflate(2), 3, _fill(const Color(0xFF3B5A3A)));
     for (var i = 0; i < 48; i++) {
-      _ring(280 + (i * 17 % 30).toDouble(), 127.5 + (i * 11 % 17).toDouble(), i);
+      _ring(
+        280 + (i * 17 % 30).toDouble(),
+        127.5 + (i * 11 % 17).toDouble(),
+        i,
+      );
     }
   }
 
@@ -719,26 +1049,44 @@ class StallPainter extends CustomPainter {
   void _meat(double x, double y, Chashu m, [double size = 1]) {
     final top = m.sides[1 - m.down];
     final color = _meatColor(top);
-    _oval(x, y + 1.6 * size, 11 * size, 6.2 * size,
-        _fill(Color.lerp(color, _ink, .5)!));
+    _oval(
+      x,
+      y + 1.6 * size,
+      11 * size,
+      6.2 * size,
+      _fill(Color.lerp(color, _ink, .5)!),
+    );
     _oval(x, y, 11 * size, 6.2 * size, _fill(color));
     // 돌돌 말린 비계
-    final fat = Color.lerp(const Color(0xFFFFE6D2), color,
-        top > Balance.meatTo ? .8 : .1)!;
+    final fat = Color.lerp(
+      const Color(0xFFFFE6D2),
+      color,
+      top > Balance.meatTo ? .8 : .1,
+    )!;
     _c.drawArc(
-        Rect.fromCenter(
-            center: Offset(x, y), width: 17 * size, height: 9 * size),
-        .4, 4.9, false, _line(fat, 1.2 * size));
+      Rect.fromCenter(center: Offset(x, y), width: 17 * size, height: 9 * size),
+      .4,
+      4.9,
+      false,
+      _line(fat, 1.2 * size),
+    );
     _c.drawArc(
-        Rect.fromCenter(
-            center: Offset(x + size, y), width: 9 * size, height: 4.6 * size),
-        2.6, 4.4, false, _line(fat, 1.1 * size));
+      Rect.fromCenter(
+        center: Offset(x + size, y),
+        width: 9 * size,
+        height: 4.6 * size,
+      ),
+      2.6,
+      4.4,
+      false,
+      _line(fat, 1.1 * size),
+    );
   }
 
   void _grill() {
     const r = Rect.fromLTWH(24, 149, 36, 18);
     _round(r, 3, _fill(const Color(0xFF1B1216)));
-    final heat = .55 + math.sin(day.time * 5) * .1;
+    final heat = .55 + math.sin(fx.t * 5) * .1;
     _c.save();
     _c.clipRRect(RRect.fromRectAndRadius(r, const Radius.circular(3)));
     for (final x in [33.0, 51.0]) {
@@ -746,24 +1094,45 @@ class StallPainter extends CustomPainter {
     }
     _c.restore();
     for (var i = 0; i < 7; i++) {
-      _c.drawLine(Offset(27.0 + i * 5, 151), Offset(27.0 + i * 5, 165),
-          _line(const Color(0xFF5B5560), 1.3));
+      _c.drawLine(
+        Offset(27.0 + i * 5, 151),
+        Offset(27.0 + i * 5, 165),
+        _line(const Color(0xFF5B5560), 1.3),
+      );
     }
-    _text('차슈', 5, 149, size: 7.5);
+    _tag('차슈', 3, 148);
 
     // 아랫면 굽기 막대. 초록 칸에서 뒤집는다.
     const full = 8.0, left = 6.0, w = 52.0;
-    _round(const Rect.fromLTWH(left, 170.5, w, 4.5), 2.2,
-        _fill(const Color(0xFF1E1218)));
     _round(
-        const Rect.fromLTWH(left + Balance.meatFrom / full * w, 170.5,
-            (Balance.meatTo - Balance.meatFrom) / full * w, 4.5),
-        1, _fill(_green));
+      const Rect.fromLTWH(left, 170.5, w, 4.5),
+      2.2,
+      _fill(const Color(0xFF1E1218)),
+    );
+    _round(
+      const Rect.fromLTWH(
+        left + Balance.meatFrom / full * w,
+        170.5,
+        (Balance.meatTo - Balance.meatFrom) / full * w,
+        4.5,
+      ),
+      1,
+      _fill(_green),
+    );
     final m = day.grill;
     if (m == null) return;
     _meat(42, 157, m);
     _steam(42, 152, .8);
-    _needle(left + math.min(m.sides[m.down] / full, 1) * w, 169, 176.5, m.burnt);
+    final now = m.sides[m.down];
+    if (now >= Balance.meatFrom) {
+      _alert(Offset(left + math.min(now / full, 1) * w, 172.7), m.burnt);
+    }
+    _needle(
+      left + math.min(m.sides[m.down] / full, 1) * w,
+      169,
+      176.5,
+      m.burnt,
+    );
   }
 
   /// 옆에서 잘라 본 그릇. (x, y)는 윗면 가운데.
@@ -776,12 +1145,18 @@ class StallPainter extends CustomPainter {
       ..cubicTo(x + foot + 4, y + h, x + half - 1, y + h * .6, x + half, y)
       ..close();
     _oval(x, y + 28, 15, 2.6, _fill(const Color(0x66000000)));
-    _round(Rect.fromLTWH(x - 9, y + 23, 18, 5), 1.5,
-        _fill(const Color(0xFF8E2517)));
+    _round(
+      Rect.fromLTWH(x - 9, y + 23, 18, 5),
+      1.5,
+      _fill(const Color(0xFF8E2517)),
+    );
     _c.drawPath(
-        cup(25, 11, 25),
-        _shade(Rect.fromLTWH(x - 25, y, 50, 25),
-            const [Color(0xFFE2583E), Color(0xFF9C2A1B)]));
+      cup(25, 11, 25),
+      _shade(Rect.fromLTWH(x - 25, y, 50, 25), const [
+        Color(0xFFE2583E),
+        Color(0xFF9C2A1B),
+      ]),
+    );
     final inner = cup(22.6, 9, depth + 1);
     _c.drawPath(inner, _fill(const Color(0xFF2B1A1C)));
     _c.save();
@@ -804,16 +1179,19 @@ class StallPainter extends CustomPainter {
       }
     }
     if (b.broth > 0) {
-      _c.drawLine(Offset(x - 24, level), Offset(x + 24, level),
-          _line(const Color(0xCCFFC98A), .8));
+      _c.drawLine(
+        Offset(x - 24, level),
+        Offset(x + 24, level),
+        _line(const Color(0xCCFFC98A), .8),
+      );
     }
     _c.restore();
 
     final surface = b.broth > .4
         ? (1 - b.broth) * depth
         : b.cooked != null
-            ? (b.portions > 1 ? 4.5 : 8.0)
-            : 17.0;
+        ? (b.portions > 1 ? 4.5 : 8.0)
+        : 17.0;
     final m = b.chashu;
     if (m != null) _meat(x + 8, y + surface + .5, m, .85);
     if (b.scallion) {
@@ -824,17 +1202,21 @@ class StallPainter extends CustomPainter {
     // 육수 선
     const line = (1 - Balance.brothLine) * depth;
     for (var dx = -20.0; dx < 20; dx += 4) {
-      _c.drawLine(Offset(x + dx, y + line), Offset(x + dx + 1.8, y + line),
-          _line(const Color(0xCCFFF4E0), .7));
+      _c.drawLine(
+        Offset(x + dx, y + line),
+        Offset(x + dx + 1.8, y + line),
+        _line(const Color(0xCCFFF4E0), .7),
+      );
     }
     for (final s in [-1, 1]) {
       _c.drawPath(
-          Path()
-            ..moveTo(x + s * 25, y + line)
-            ..lineTo(x + s * 29, y + line - 2.4)
-            ..lineTo(x + s * 29, y + line + 2.4)
-            ..close(),
-          _fill(_gold));
+        Path()
+          ..moveTo(x + s * 25, y + line)
+          ..lineTo(x + s * 29, y + line - 2.4)
+          ..lineTo(x + s * 29, y + line + 2.4)
+          ..close(),
+        _fill(_gold),
+      );
     }
     if (b.broth > .4) _steam(x, y - 1);
   }
@@ -854,20 +1236,40 @@ class StallPainter extends CustomPainter {
       case Held.strainer:
         final s = day.strainer;
         if (s == null) return;
-        _c.drawLine(Offset(x + 9, y - 2), Offset(x + 17, y - 19),
-            _line(const Color(0xFF8A5532), 2.6));
-        final net = Rect.fromCenter(center: Offset(x, y - 2), width: 24, height: 22);
-        _c.drawArc(net, 0, math.pi, true,
-            _shade(net, const [Color(0xFFD5DAE4), Color(0xFF6C7282)]));
+        _c.drawLine(
+          Offset(x + 9, y - 2),
+          Offset(x + 17, y - 19),
+          _line(const Color(0xFF8A5532), 2.6),
+        );
+        final net = Rect.fromCenter(
+          center: Offset(x, y - 2),
+          width: 24,
+          height: 22,
+        );
+        _c.drawArc(
+          net,
+          0,
+          math.pi,
+          true,
+          _shade(net, const [Color(0xFFD5DAE4), Color(0xFF6C7282)]),
+        );
         for (final dx in [-7.0, -3.5, 0.0, 3.5, 7.0]) {
-          _c.drawLine(Offset(x + dx, y), Offset(x + dx * .6, y + 7),
-              _line(const Color(0x66323644), .6));
+          _c.drawLine(
+            Offset(x + dx, y),
+            Offset(x + dx * .6, y + 7),
+            _line(const Color(0x66323644), .6),
+          );
         }
         _nest(x, y - 3);
         for (var i = 0; i < (Balance.shakesNeeded - s.shakes) * 2; i++) {
-          final k = (day.time * 1.8 + i * .29) % 1;
-          _oval(x - 7 + i * 2.8, y + 9 + k * 12, .9, 1.5,
-              _fill(Color.fromRGBO(169, 221, 242, 1 - k)));
+          final k = (fx.t * 1.8 + i * .29) % 1;
+          _oval(
+            x - 7 + i * 2.8,
+            y + 9 + k * 12,
+            .9,
+            1.5,
+            _fill(Color.fromRGBO(169, 221, 242, 1 - k)),
+          );
         }
         _steam(x, y - 6);
     }
@@ -877,91 +1279,192 @@ class StallPainter extends CustomPainter {
 
   void _hud() {
     const r = Rect.fromLTWH(0, 0, 320, 14);
-    _c.drawRect(r, _fill(const Color(0xF21A1320)));
-    _text('${game.number}일차', 6, 2);
+    _c.drawRect(r, _shade(r, const [Color(0xFF2B1B22), Color(0xFF1A1018)]));
+    const pill = Rect.fromLTWH(4, 1.6, 32, 10.6);
+    _round(
+      pill,
+      5.3,
+      _shade(pill, const [Color(0xFFEB6446), Color(0xFFB5321F)]),
+    );
+    _text('${game.number}일차', 20, 2.1, size: 7.5, align: .5);
+
     final left = day.timeLeft.ceil();
+    final hurry = left <= 30;
+    final label = day.closing
+        ? '영업 끝 · 남은 손님까지만'
+        : '${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}';
+    final w = _width(label, 8.5);
     _text(
-        day.closing
-            ? '영업 끝 · 남은 손님까지만'
-            : '${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}',
-        160, 2,
-        color: left <= 30 ? _orange : _paper,
-        align: .5);
-    _text(won(day.money), 314, 2, color: _gold, align: 1);
+      label,
+      166,
+      1.4,
+      size: 8.5,
+      color: hurry ? _orange : _paper,
+      align: .5,
+    );
+    final clock = Offset(166 - w / 2 - 8, 6.8);
+    _c.drawCircle(clock, 4.6, _fill(_paper));
+    _c.drawArc(
+      Rect.fromCircle(center: clock, radius: 3.7),
+      -math.pi / 2,
+      math.pi * 2 * day.timeLeft / Balance.dayLength,
+      true,
+      _fill(hurry ? _red : const Color(0xFFE59A4C)),
+    );
+    _c.drawCircle(clock, .8, _fill(_ink));
+
+    final money = won((fx.shown / 100).round() * 100);
+    final bump = math.max(0.0, 1 - (fx.t - fx.lastSale - .6).abs() * 2.5);
+    _text(money, 314, 1.2, size: 9, color: _gold, align: 1);
+    _coin(Offset(314 - _width(money, 9) - 7, 6.8), 4.4 + bump);
+    // 하루가 얼마나 지났는지
+    _c.drawRect(
+      const Rect.fromLTWH(0, 13, 320, 1),
+      _fill(const Color(0xFF3A2630)),
+    );
+    _c.drawRect(
+      Rect.fromLTWH(0, 13, 320 * day.timeLeft / Balance.dayLength, 1),
+      _fill(hurry ? _red : const Color(0xFFE59A4C)),
+    );
   }
 
   void _button(Rect r, String label, {bool on = true}) {
+    final over = on && hand.mouse && r.contains(hand.at);
+    if (over) {
+      _glow(r.center, r.width * .7, const Color(0x66FF8A50));
+      r = r.shift(const Offset(0, -1));
+    }
     _round(r.shift(const Offset(0, 1.8)), 7, _fill(const Color(0x88000000)));
     _round(
-        r,
-        7,
-        on
-            ? _shade(r, const [Color(0xFFEB6446), Color(0xFFC03A26)])
-            : _fill(const Color(0xFF3B3340)));
-    _round(r.deflate(.6), 6.4,
-        _line(on ? const Color(0x80FFD9B0) : const Color(0x22FFFFFF), .7));
-    _text(label, r.center.dx, r.top + 4,
-        size: 11, color: on ? _paper : _muted, align: .5);
+      r,
+      7,
+      on
+          ? _shade(
+              r,
+              over
+                  ? const [Color(0xFFFF8260), Color(0xFFD94A32)]
+                  : const [Color(0xFFEB6446), Color(0xFFC03A26)],
+            )
+          : _fill(const Color(0xFF3B3340)),
+    );
+    _round(
+      r.deflate(.6),
+      6.4,
+      _line(on ? const Color(0x80FFD9B0) : const Color(0x22FFFFFF), .7),
+    );
+    _text(
+      label,
+      r.center.dx,
+      r.top + 4,
+      size: 11,
+      color: on ? _paper : _muted,
+      align: .5,
+    );
   }
 
   void _dim(double top, double bottom) {
     const all = Rect.fromLTWH(0, 0, 320, 180);
     _c.drawRect(
-        all,
-        _shade(all, [
-          Color.fromRGBO(20, 14, 30, top),
-          Color.fromRGBO(20, 14, 30, bottom),
-        ]));
+      all,
+      _shade(all, [
+        Color.fromRGBO(20, 14, 30, top),
+        Color.fromRGBO(20, 14, 30, bottom),
+      ]),
+    );
   }
 
   void _title() {
-    _dim(.45, .88);
-    _glow(const Offset(160, 56), 110, const Color(0x40FF9A4A));
-    _text('한 그릇만 더', 161, 37.5, size: 32, color: const Color(0x99000000), align: .5);
-    _text('한 그릇만 더', 160, 36, size: 32, align: .5);
-    _text('${Balance.lastDay}일 안에 가게 빚 ${won(Balance.debt)}을 갚아야 한다', 160, 84,
-        size: 10, color: _gold, align: .5);
+    _dim(.5, .86);
+    _heroBowl(246, 104);
+    const title = '한 그릇만 더';
+    _text(title, 27.2, 32.4, size: 31, color: const Color(0xCC5A1A10));
+    _text(title, 26, 31, size: 31);
+    _text('ONE MORE BOWL', 28, 25, size: 7.5, color: _orange);
+    _text('${Balance.lastDay}일 안에 가게 빚', 28, 76, size: 10);
+    _text('${won(Balance.debt)} 갚기', 28, 89, size: 13, color: _gold);
     if (game.canResume) {
-      _text('${game.number}일차 · 남은 빚 ${won(game.debt)}', 160, 102,
-          size: 9, align: .5);
-      _button(Stall.leftButton, '이어하기');
-      _button(Stall.rightButton, '처음부터');
+      _text(
+        '${game.number}일차 · 남은 빚 ${won(game.debt)}',
+        28,
+        109,
+        size: 8.5,
+        color: _muted,
+      );
+      _button(Stall.titleMain, '이어하기');
+      _button(Stall.titleSub, '처음부터');
     } else {
-      _button(Stall.button, '가게 열기');
+      _button(Stall.titleMain, '가게 열기');
     }
+    _embers();
   }
 
   void _night() {
     _dim(.88, .94);
     _text('${game.number}일차 밤', 30, 6, size: 15);
-    _text('가진 돈 ${won(game.money)}', 290, 5,
-        size: 10, color: _gold, align: 1);
-    _text('남은 빚 ${won(game.debt)}', 290, 19,
-        size: 10, color: _orange, align: 1);
+    _text('가진 돈 ${won(game.money)}', 290, 5, size: 10, color: _gold, align: 1);
+    _text(
+      '남은 빚 ${won(game.debt)}',
+      290,
+      19,
+      size: 10,
+      color: _orange,
+      align: 1,
+    );
+    // 빚을 얼마나 갚았는지
+    _bar(
+      const Rect.fromLTWH(30, 30, 110, 4),
+      1 - game.debt / Balance.debt,
+      _gold,
+      const Color(0xFF3B3340),
+    );
     if (day.phase == Phase.over) {
       int n(Fault f) => day.faults[f] ?? 0;
-      _text('번 돈 ${won(day.money)} · 대접 ${day.served}명 · 놓침 ${day.lost}명',
-          160, 37, size: 9, align: .5);
       _text(
-          '실수  면 ${n(Fault.noodle)} · 육수 ${n(Fault.broth)} · '
-          '토핑 ${n(Fault.topping)}',
-          160, 51, size: 8, color: _muted, align: .5);
+        '번 돈 ${won(day.money)} · 대접 ${day.served}명 · 놓침 ${day.lost}명',
+        160,
+        38,
+        size: 9,
+        align: .5,
+      );
+      _text(
+        '실수  면 ${n(Fault.noodle)} · 육수 ${n(Fault.broth)} · '
+        '토핑 ${n(Fault.topping)}',
+        160,
+        52,
+        size: 8,
+        color: _muted,
+        align: .5,
+      );
     }
     for (final g in Gear.values) {
       final r = Stall.shopRow(g.index);
+      final over = hand.mouse && r.contains(hand.at);
       final owned = game.gear.contains(g), can = game.canBuy(g);
       _round(
-          r,
-          6,
-          can
-              ? _shade(r, const [Color(0xFF8A5433), Color(0xFF643923)])
-              : _fill(const Color(0xFF2C2433)));
+        r,
+        6,
+        can
+            ? _shade(
+                r,
+                over
+                    ? const [Color(0xFFAA6B42), Color(0xFF7C482C)]
+                    : const [Color(0xFF8A5433), Color(0xFF643923)],
+              )
+            : _fill(const Color(0xFF2C2433)),
+      );
       _round(r, 6, _line(Color(can ? 0x66FFD08A : 0x1AFFFFFF), .6));
       final color = can ? _paper : _muted;
-      _text(g.label, r.left + 9, r.top + 5, size: 10, color: color);
-      _text(g.effect, r.left + 70, r.top + 6.4, size: 8, color: color);
-      _text(owned ? '있음' : won(g.cost), r.right - 9, r.top + 5,
-          size: 10, color: owned ? _green : color, align: 1);
+      _gearIcon(g, Offset(r.left + 13, r.center.dy), can || owned);
+      _text(g.label, r.left + 27, r.top + 5, size: 10, color: color);
+      _text(g.effect, r.left + 84, r.top + 6.4, size: 8, color: color);
+      _text(
+        owned ? '있음' : won(g.cost),
+        r.right - 9,
+        r.top + 5,
+        size: 10,
+        color: owned ? _green : color,
+        align: 1,
+      );
     }
     _button(Stall.leftButton, '빚 갚기', on: game.money > 0);
     _button(Stall.rightButton, '다음 날');
@@ -970,14 +1473,27 @@ class StallPainter extends CustomPainter {
   void _ending() {
     _dim(.8, .94);
     final paidOff = game.debt == 0;
-    if (paidOff) _glow(const Offset(160, 52), 120, const Color(0x55FFB050));
-    _text(paidOff ? '빚을 다 갚았다!' : '가게를 넘겼다', 160, 34,
-        size: 24, color: paidOff ? _gold : _orange, align: .5);
+    if (paidOff) {
+      _glow(const Offset(160, 52), 120, const Color(0x55FFB050));
+      _confetti();
+    } else {
+      _rain();
+    }
     _text(
-        paidOff
-            ? '${game.number}일 만에 골목의 불을 지켰다'
-            : '${won(game.debt)}이 모자랐다',
-        160, 76, size: 11, align: .5);
+      paidOff ? '빚을 다 갚았다!' : '가게를 넘겼다',
+      160,
+      34,
+      size: 24,
+      color: paidOff ? _gold : _orange,
+      align: .5,
+    );
+    _text(
+      paidOff ? '${game.number}일 만에 골목의 불을 지켰다' : '${won(game.debt)}이 모자랐다',
+      160,
+      76,
+      size: 11,
+      align: .5,
+    );
     if (paidOff) {
       _text('남은 돈 ${won(game.money)}', 160, 98, size: 10, align: .5);
     }

@@ -36,9 +36,17 @@ void main() {
   });
 
   test('익힘은 앞뒤 1초까지 봐준다', () {
-    for (final (t, ok) in [(4.9, false), (5.1, true), (6.9, true), (7.1, false)]) {
-      expect((good(order)..cooked = t).judge(order).faults.isEmpty, ok,
-          reason: '$t초');
+    for (final (t, ok) in [
+      (4.9, false),
+      (5.1, true),
+      (6.9, true),
+      (7.1, false),
+    ]) {
+      expect(
+        (good(order)..cooked = t).judge(order).faults.isEmpty,
+        ok,
+        reason: '$t초',
+      );
     }
   });
 
@@ -108,8 +116,7 @@ void main() {
   });
 
   test('돈 표기', () {
-    expect([won(0), won(12000), won(1234567)],
-        ['₩0', '₩12,000', '₩1,234,567']);
+    expect([won(0), won(12000), won(1234567)], ['₩0', '₩12,000', '₩1,234,567']);
   });
 
   Chashu meat(double a, double b) => Chashu()
@@ -120,7 +127,10 @@ void main() {
     const o = Order(Firmness.firm, scallion: true, chashu: true);
     int paid(Chashu? m) => (good(o)..chashu = m).judge(o).paid;
     expect(paid(meat(4, 4)), 10000);
-    expect([paid(null), paid(meat(4, 1)), paid(meat(4, 7))], [6000, 6000, 6000]);
+    expect(
+      [paid(null), paid(meat(4, 1)), paid(meat(4, 7))],
+      [6000, 6000, 6000],
+    );
     expect((good(order)..chashu = meat(4, 4)).judge(order).paid, 6000);
   });
 
@@ -155,8 +165,14 @@ void main() {
   });
 
   test('3일차부터 면이 불고, 보온 그릇이면 더 버틴다', () {
-    for (final (number, warm, soggy) in [(2, false, false), (3, false, true), (3, true, false)]) {
-      final day = RamenDay(rules: DayRules(number: number, warmBowl: warm));
+    for (final (number, warm, soggy) in [
+      (2, false, false),
+      (3, false, true),
+      (3, true, false),
+    ]) {
+      final day = RamenDay(
+        rules: DayRules(number: number, warmBowl: warm),
+      );
       day.bowl.cooked = 6;
       pass(day, 12);
       expect(day.bowl.soggy, soggy, reason: '$number일차 보온 $warm');

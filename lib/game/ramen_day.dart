@@ -44,8 +44,12 @@ enum Kind {
 }
 
 class Order {
-  const Order(this.firmness,
-      {required this.scallion, this.chashu = false, this.portions = 1});
+  const Order(
+    this.firmness, {
+    required this.scallion,
+    this.chashu = false,
+    this.portions = 1,
+  });
   final Firmness firmness;
   final bool scallion, chashu;
 
@@ -151,13 +155,15 @@ class Bowl {
     final meat = chashu;
     if ((meat != null) != order.chashu || (meat != null && !meat.good)) {
       faults.add(Fault.topping);
-      comments.add(meat == null
-          ? '차슈가 없네'
-          : !order.chashu
-              ? '차슈 안 시켰어'
-              : meat.burnt
-                  ? '차슈가 탔어'
-                  : '차슈가 덜 익었어');
+      comments.add(
+        meat == null
+            ? '차슈가 없네'
+            : !order.chashu
+            ? '차슈 안 시켰어'
+            : meat.burnt
+            ? '차슈가 탔어'
+            : '차슈가 덜 익었어',
+      );
     }
     return Receipt(faults, comments.isEmpty ? '딱 좋아!' : comments.first, price);
   }
@@ -192,9 +198,9 @@ enum Phase { open, over }
 /// 하루 영업. 화면을 전혀 모르며, [tick]으로만 시간이 흐른다.
 class RamenDay {
   RamenDay({this.rules = const DayRules(), Random? random})
-      : _random = random ?? Random(),
-        pots = List.filled(rules.pots, null),
-        seats = List.filled(rules.seats, null);
+    : _random = random ?? Random(),
+      pots = List.filled(rules.pots, null),
+      seats = List.filled(rules.seats, null);
 
   final DayRules rules;
   final Random _random;
@@ -406,16 +412,12 @@ class RamenDay {
       if (bowl.broth < Balance.brothLine - Balance.brothSlack) {
         return '육수를 꾹 눌러 그릇의 선까지';
       }
-      return rules.chashu
-          ? '주문대로 토핑을 올리고, 그릇을 손님에게'
-          : '주문대로 파를 올리고, 그릇을 손님에게';
+      return rules.chashu ? '주문대로 토핑을 올리고, 그릇을 손님에게' : '주문대로 파를 올리고, 그릇을 손님에게';
     }
     if (pots.any((p) => p != null)) return '주문한 익힘 칸에 오면 면을 건져 올리기';
     return '면을 솥으로 끌어다 넣기';
   }
 }
 
-String won(int amount) => '₩${amount.toString().replaceAllMapped(
-      RegExp(r'(\d)(?=(\d{3})+$)'),
-      (m) => '${m[1]},',
-    )}';
+String won(int amount) =>
+    '₩${amount.toString().replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]},')}';
