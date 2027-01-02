@@ -261,11 +261,12 @@ extension _Decor on StallPainter {
       final fade = math.min(1.0, (1 - k) * 2.5);
       switch (s.kind) {
         case SparkKind.coin:
-          _coin(s.at, 4 - k * 1.2, math.cos(s.age * 14));
+          final turn = math.max(.25, math.cos(s.age * 14).abs());
+          _sparkCoin(s.at, 1 - k * .3, turn);
         case SparkKind.heart:
-          _heart(s.at, 2.8, Color.fromRGBO(255, 110, 120, fade));
+          _sparkHeart(s.at, fade);
         case SparkKind.star:
-          _star(s.at, 3.6, s.color.withValues(alpha: fade));
+          _sparkStar(s.at, s.color, fade);
         case SparkKind.drop:
           _oval(
             s.at.dx,
@@ -279,10 +280,99 @@ extension _Decor on StallPainter {
           _c.translate(s.at.dx, s.at.dy);
           _c.rotate(s.age * 15 + s.seed);
           _c.scale(1, .45 + .55 * math.cos(s.age * 18 + s.seed).abs());
-          _ring(0, 0, s.seed, 1.25);
+          _spark(
+            ('sparkLeek', s.seed % 3),
+            Offset.zero,
+            1,
+            1,
+            1,
+            () => _ring(0, 0, s.seed, 1.25),
+          );
           _c.restore();
       }
     }
+  }
+
+  void _sparkCoin(Offset at, double size, double turn) => _spark(
+    'sparkCoin',
+    at,
+    size * turn,
+    size,
+    1,
+    () => _coin(Offset.zero, 4),
+  );
+
+  void _sparkHeart(Offset at, double fade) => _spark(
+    'sparkHeart',
+    at,
+    1,
+    1,
+    fade,
+    () => _heart(Offset.zero, 2.8, const Color(0xFFFF6E78)),
+  );
+
+  void _sparkStar(Offset at, Color color, double fade) => _spark(
+    ('sparkStar', color),
+    at,
+    1,
+    1,
+    fade,
+    () => _star(Offset.zero, 3.6, color),
+  );
+
+  /// 구워 둔 작은 조각을 찍는다. 한꺼번에 수십 개가 튀어도 가볍다.
+  void _spark(
+    Object key,
+    Offset at,
+    double sx,
+    double sy,
+    double alpha,
+    void Function() draw,
+  ) {
+    _c.save();
+    _c.translate(at.dx, at.dy);
+    _c.scale(sx, sy);
+    _sprite(
+      key,
+      const Rect.fromLTRB(-6, -6, 6, 6),
+      draw,
+      paint: Paint()
+        ..filterQuality = FilterQuality.low
+        ..color = Color.fromRGBO(0, 0, 0, alpha.clamp(0, 1)),
+    );
+    _c.restore();
+  }
+
+  static String _wordKey(String text, double size, Color color) =>
+      'word:$text:$size:${color.toARGB32()}';
+
+  void _wordSprite(String text, double size, Color color) {
+    // 크기가 바뀌는 글자를 매번 새로 뜨면 무거워서, 한 번 구워 늘인다.
+    final half = _width(text, size) / 2 + 3;
+    _sprite(
+      _wordKey(text, size, color),
+      Rect.fromLTRB(-half, -size * .8, half, size * .9),
+      () {
+        for (final d in const [
+          Offset(-.9, 0),
+          Offset(.9, 0),
+          Offset(0, -.9),
+          Offset(0, .9),
+          Offset(.9, 1.5), //
+        ]) {
+          _text(
+            text,
+            d.dx,
+            -size * .6 + d.dy,
+            size: size,
+            color: _ink,
+            align: .5,
+          );
+        }
+        _text(text, 0, -size * .6, size: size, color: color, align: .5);
+      },
+      finest: 7,
+    );
   }
 
   void _words() {
@@ -297,23 +387,7 @@ extension _Decor on StallPainter {
       _c.translate(w.at.dx.clamp(34, 286), w.at.dy - k * 10);
       _c.rotate(-.09);
       _c.scale(pop * (.6 + .4 * fade));
-      for (final d in const [
-        Offset(-.9, 0),
-        Offset(.9, 0),
-        Offset(0, -.9),
-        Offset(0, .9),
-        Offset(.9, 1.5), //
-      ]) {
-        _text(
-          w.text,
-          d.dx,
-          -w.size * .6 + d.dy,
-          size: w.size,
-          color: _ink,
-          align: .5,
-        );
-      }
-      _text(w.text, 0, -w.size * .6, size: w.size, color: w.color, align: .5);
+      _wordSprite(w.text, w.size, w.color);
       _c.restore();
     }
   }

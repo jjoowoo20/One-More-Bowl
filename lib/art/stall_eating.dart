@@ -152,38 +152,43 @@ extension _Eating on StallPainter {
       _mitt(bowl + Offset(-12.2 * k, 6 * k), 3.5 * k);
       _sticks(tip, k);
     }
-    if (b.drink < .3 && b.left > .1) _steam(bowl.dx, bowl.dy - 1, .8 * k);
+    if (b.drink < .3 && b.left > .1) _steam(bowl.dx, bowl.dy - 1, .8 * k, 2);
     _mealMarks(c, mouth, b);
     if (fade < 1) _c.restore();
     _c.restore();
   }
 
   void _bowlInside(Customer c, Offset at, double k, _Bite b) {
-    // 마실 때는 그릇이 입 쪽으로 기울어 속이 안 보인다.
-    final open = 3.1 * (1 - b.drink * .75);
+    final empty = b.drink >= .6;
+    final step = empty ? 0 : (b.left * 10).round();
+    final o = c.order;
     _c.save();
     _c.translate(at.dx, at.dy);
-    _c.scale(k);
-    final rim = Rect.fromCenter(
-      center: Offset.zero,
-      width: 28,
-      height: open * 2,
-    );
+    // 마실 때는 그릇이 입 쪽으로 기울어 속이 안 보인다.
+    _c.scale(k, k * (1 - b.drink * .75));
+    _insideSprite(o, step, empty);
+    _c.restore();
+  }
+
+  /// 남은 양마다 한 번씩만 그린다.
+  void _bowlInsideRaw(Order o, double left, bool empty) {
+    final rim = Rect.fromCenter(center: Offset.zero, width: 28, height: 6.2);
+    _c.save();
     _c.drawOval(rim, _fill(const Color(0xFFFFEBCB)));
     final inner = rim.deflate(1.1);
     _c.drawOval(inner, _fill(const Color(0xFF8E2A1C)));
-    if (b.drink < .6) {
+    if (!empty) {
       _c.clipPath(Path()..addOval(inner));
       // 먹을수록 국물이 낮아지며 좁아진다.
-      final low = (1 - b.left) * 2.2, w = 11.8 - (1 - b.left) * 3.4;
+      final low = (1 - left) * 2.2, w = 11.8 - (1 - left) * 3.4;
       _oval(
         0,
         .3 + low,
         w,
-        open * .78,
-        _fill(StallPainter._soupColors(c.order.soup).first),
+        3.1 * .78,
+        _fill(StallPainter._soupColors(o.soup).first),
       );
-      final heap = (w - 2.6) * (.35 + .65 * b.left);
+      final heap = (w - 2.6) * (.35 + .65 * left);
       for (var i = -2; i <= 2; i++) {
         _c.drawArc(
           Rect.fromCenter(
@@ -197,17 +202,17 @@ extension _Eating on StallPainter {
           _line(i.isEven ? _noodle : _noodleDark, .9),
         );
       }
-      if (b.left > .3) {
-        if (c.order.egg) {
+      if (left > .3) {
+        if (o.egg) {
           _oval(7, low - .2, 2.6, 1.5, _fill(const Color(0xFFFFFBF2)));
           _oval(7, low - .2, 1.3, .8, _fill(const Color(0xFFF7A22E)));
         }
-        if (c.order.chashu) {
+        if (o.chashu) {
           _oval(-7.2, low, 3, 1.5, _fill(const Color(0xFFB86A42)));
           _oval(-7.2, low, 1.6, .7, _line(const Color(0xFFF6D2AE), .6));
         }
       }
-      if (c.order.scallion && b.left > .15) {
+      if (o.scallion && left > .15) {
         _ring(-3.4, low - .3, 1, .6);
         _ring(2.6, low + .5, 0, .6);
       }
@@ -267,44 +272,63 @@ extension _Eating on StallPainter {
       _oval(mouth.dx, mouth.dy + .2, 1.9, 1.4, _fill(const Color(0xFF8E2438)));
     }
     if (tail - top < .8) return;
+    // 구워 둔 면 한 다발을 길이에 맞춰 늘이고, 빨려 들 때 찰랑이게 기울인다.
+    final x0 = b.slurp > 0 ? mouth.dx : tip.dx - 1.2 * k;
+    final swing = b.sucking ? math.sin(t * 26) * .22 : math.sin(t * 6) * .03;
+    _c.save();
+    _c.translate(x0, top);
+    _c.rotate(swing);
+    _c.scale(k, (tail - top) / 12);
+    _strandsSprite();
+    _c.restore();
+  }
+
+  void _strandsSprite() =>
+      _sprite('strands', const Rect.fromLTRB(-4, -.5, 4, 12.5), _strandsRaw);
+
+  void _strandsRaw() {
     for (var i = 0; i < 6; i++) {
-      final side = (i - 2.5) * .8 * k;
-      final x0 = b.slurp > 0
-          ? mouth.dx + side * .32
-          : tip.dx - 1.2 * k + side * .8;
-      // 빨려 들어갈 때 꼬리가 좌우로 찰랑인다.
-      final swing = b.sucking
-          ? math.sin(t * 26 + i * .9) * 1.5 * k
-          : math.sin(t * 6 + i) * .35;
-      final end = tail - (i % 3) * .7 * k * b.slurp;
+      final x = (i - 2.5) * .55, wave = i.isEven ? .55 : -.55;
       _c.drawPath(
         Path()
-          ..moveTo(x0, top)
-          ..cubicTo(
-            x0 + side * .5,
-            top + (end - top) * .35,
-            x0 + side + swing * .6,
-            top + (end - top) * .7,
-            x0 + side * .9 + swing,
-            end,
-          ),
-        _line(i.isEven ? _noodle : _noodleDark, 1.05 * k),
+          ..moveTo(x * .6, 0)
+          ..cubicTo(x + wave, 3.5, x * 1.2 - wave, 7.5, x * 1.5, 12),
+        _line(i.isEven ? _noodle : _noodleDark, 1.05),
       );
     }
   }
 
   void _sticks(Offset tip, double k) {
-    final hand = tip + Offset(13.5 * k, -5.4 * k);
+    _c.save();
+    _c.translate(tip.dx, tip.dy);
+    _c.scale(k);
+    _sprite('sticks', const Rect.fromLTRB(-4, -11, 21, 3), _sticksRaw);
+    _c.restore();
+  }
+
+  void _sticksRaw() {
+    const hand = Offset(13.5, -5.4);
     for (final d in const [-.9, .9]) {
-      final a = tip + Offset(-2.2 * k, d * .5 * k);
-      final z = hand + Offset(6 * k, (-2.6 + d) * k);
-      _c.drawLine(a, z, _line(_Guests._navy, 1.9 * k));
-      _c.drawLine(a, z, _line(const Color(0xFF9A5530), 1.05 * k));
+      final a = Offset(-2.2, d * .5), z = hand + Offset(6, -2.6 + d);
+      _c.drawLine(a, z, _line(_Guests._navy, 1.9));
+      _c.drawLine(a, z, _line(const Color(0xFF9A5530), 1.05));
     }
-    _mitt(hand, 3.4 * k);
+    _mittRaw(hand, 3.4);
   }
 
   void _mitt(Offset at, double r) {
+    _c.save();
+    _c.translate(at.dx, at.dy);
+    _c.scale(r / 3.5);
+    _sprite(
+      'mitt',
+      const Rect.fromLTRB(-5, -4.5, 5, 4.5),
+      () => _mittRaw(Offset.zero, 3.5),
+    );
+    _c.restore();
+  }
+
+  void _mittRaw(Offset at, double r) {
     final p = Path()
       ..addOval(Rect.fromCenter(center: at, width: r * 2.1, height: r * 1.8));
     _c.drawPath(p, _fill(_skin));
@@ -318,23 +342,27 @@ extension _Eating on StallPainter {
     }
   }
 
+  void _cry(String s, Color color) {
+    _sprite('word:$s', const Rect.fromLTRB(-17, -2, 17, 13), () {
+      for (final (dx, dy) in const [
+        (-.7, 0.0),
+        (.7, 0.0),
+        (0.0, -.7),
+        (0.0, .7),
+        (.6, .9),
+      ]) {
+        _text(s, dx, dy, size: 8, color: _Guests._navy, align: .5);
+      }
+      _text(s, 0, 0, size: 8, color: color, align: .5);
+    });
+  }
+
   void _mealMarks(Customer c, Offset mouth, _Bite b) {
     void word(String s, Offset at, Color color, double turn) {
       _c.save();
       _c.translate(at.dx, at.dy);
       _c.rotate(turn);
-      _sprite(('word', s), const Rect.fromLTRB(-17, -2, 17, 13), () {
-        for (final (dx, dy) in const [
-          (-.7, 0.0),
-          (.7, 0.0),
-          (0.0, -.7),
-          (0.0, .7),
-          (.6, .9),
-        ]) {
-          _text(s, dx, dy, size: 8, color: _Guests._navy, align: .5);
-        }
-        _text(s, 0, 0, size: 8, color: color, align: .5);
-      });
+      _cry(s, color);
       _c.restore();
     }
 
@@ -355,13 +383,92 @@ extension _Eating on StallPainter {
     if (b.glad > 0) {
       word('캬~', mouth + Offset(23, -15 - b.glad * 3), _gold, .12);
       for (final (dx, r) in const [(-22.0, 2.6), (17.0, 2.0)]) {
-        _heart(mouth + Offset(dx, -14 - b.glad * 7), r + .8, _Guests._navy);
-        _heart(
-          mouth + Offset(dx, -14 - b.glad * 7),
-          r,
-          const Color(0xFFFF6E86),
-        );
+        _c.save();
+        _c.translate(mouth.dx + dx, mouth.dy - 14 - b.glad * 7);
+        _c.scale(r / 2.6);
+        _mealHeart();
+        _c.restore();
       }
     }
   }
+
+  /// 처음 먹는 순간 한꺼번에 굽느라 끊기지 않게, 한 프레임에 하나씩 준비한다.
+  void _warmMeal() {
+    final jobs = <(Object, void Function())>[
+      ('bowlFront', () => _bowlFront(Offset.zero, 1)),
+      ('strands', () => _strandsSprite()),
+      ('sticks', () => _sticks(Offset.zero, 1)),
+      ('mitt', () => _mitt(Offset.zero, 3.5)),
+      for (final (word, color) in _cries)
+        ('word:$word', () => _cry(word, color)),
+    ];
+    const gold = Color(0xFFFFDA78), cheer = Color(0xFFFFD27A);
+    const at = Offset.zero;
+    jobs.addAll([
+      ('sparkCoin', () => _sparkCoin(at, 1, 1)),
+      ('sparkHeart', () => _sparkHeart(at, 1)),
+      (('sparkStar', gold), () => _sparkStar(at, gold, 1)),
+      ('mealHeart', () => _mealHeart()),
+    ]);
+    // 다음에 완벽하게 내면 뜰 말.
+    final next = day.combo + 1, size = math.min(26.0, 15.0 + next * 2);
+    if (next > 1) {
+      jobs.add((
+        _Decor._wordKey('$next연속!', size, cheer),
+        () => _wordSprite('$next연속!', size, cheer),
+      ));
+    }
+    for (final c in day.seats.nonNulls) {
+      if (c.receipt == null) {
+        // 금액 글자와, 갓 나온 그릇
+        _width('+${won(c.kind.price + c.kind.tip)}', 10.5, _greenText);
+        _width('딱 좋아!', 8.5, _ink);
+      }
+      final left = c.receipt == null ? 10 : (_Bite(c).left * 10).round();
+      // 지금 모습과 바로 다음 모습까지 준비한다.
+      for (final step in [left, left - 1]) {
+        if (step < 0) continue;
+        jobs.add((
+          _insideKey(c.order, step, false),
+          () => _insideSprite(c.order, step, false),
+        ));
+      }
+      if (c.receipt != null && left <= 2) {
+        jobs.add((
+          _insideKey(c.order, 0, true),
+          () => _insideSprite(c.order, 0, true),
+        ));
+      }
+    }
+    for (final (key, draw) in jobs) {
+      if (StallPainter._baked.containsKey(key)) continue;
+      _c.save();
+      _c.clipRect(Rect.zero);
+      draw();
+      _c.restore();
+      return;
+    }
+  }
+
+  static Object _insideKey(Order o, int step, bool empty) =>
+      ('bowlInside', step, empty, o.soup, o.scallion, o.egg, o.chashu);
+
+  void _insideSprite(Order o, int step, bool empty) => _sprite(
+    _insideKey(o, step, empty),
+    const Rect.fromLTRB(-15, -4, 15, 4),
+    () => _bowlInsideRaw(o, step / 10, empty),
+  );
+
+  void _mealHeart() =>
+      _sprite('mealHeart', const Rect.fromLTRB(-7, -6, 7, 6), () {
+        _heart(Offset.zero, 3.4, _Guests._navy);
+        _heart(Offset.zero, 2.6, const Color(0xFFFF6E86));
+      });
+
+  static const _cries = [
+    ('후루룩', _paper),
+    ('꿀꺽', _paper),
+    ('캬~', _gold),
+    ('음…', _paper),
+  ];
 }

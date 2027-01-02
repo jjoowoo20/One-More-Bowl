@@ -49,6 +49,8 @@ extension _Guests on StallPainter {
       ('guest', g.name),
       const Rect.fromLTRB(-56, 42, 56, 121),
       () => _guestRaw(g),
+      // 너무 크게 구우면 자리가 모자라 자꾸 다시 굽는다.
+      finest: 7,
     );
     if (angry) _puff();
   }

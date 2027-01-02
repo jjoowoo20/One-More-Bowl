@@ -15,6 +15,7 @@ import 'fx.dart';
 import 'guest_outlines.dart';
 import 'guests.dart';
 import 'layout.dart';
+import 'letters.dart';
 import 'portraits.dart';
 
 part 'stall_boss.dart';
@@ -151,11 +152,27 @@ class StallPainter extends CustomPainter {
     }
     _texts.clear();
     _baked.keys
-        .whereType<(String, String)>()
-        .where((k) => k.$1 == 'word')
+        .whereType<String>()
+        .where((k) => k.startsWith('word:'))
         .toList()
         .forEach(_drop);
   }
+
+  /// 쓸 글자를 미리 한 번 짜서, 장사 중에 글꼴을 받느라 멈추지 않게 한다.
+  static void loadLetters() =>
+      TextPainter(
+          text: const TextSpan(
+            text: letters,
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              fontFamily: 'Malgun Gothic',
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )
+        ..layout()
+        ..dispose();
 
   static void _drop(Object key) {
     final old = _baked.remove(key);
@@ -165,8 +182,13 @@ class StallPainter extends CustomPainter {
   }
 
   /// [area] 안에 그리는 [draw]를 처음 한 번만 그리고, 다음부터는 이미지로 찍는다.
-  void _sprite(Object key, Rect area, void Function() draw, {Paint? paint}) =>
-      _sheet(key, area, [draw], 0, paint: paint);
+  void _sprite(
+    Object key,
+    Rect area,
+    void Function() draw, {
+    Paint? paint,
+    double finest = 9,
+  }) => _sheet(key, area, [draw], 0, paint: paint, finest: finest);
 
   /// 크기가 같은 장면 여러 개를 한 장에 모아 굽고 [cell]번째만 찍는다.
   /// 굽는 일은 한 번에 몰아야 덜 끊긴다.
@@ -270,7 +292,8 @@ class StallPainter extends CustomPainter {
     );
   }
 
-  double _width(String s, double size) => _laidOut(s, size, _paper).width;
+  double _width(String s, double size, [Color color = _paper]) =>
+      _laidOut(s, size, color).width;
 
   void _text(
     String s,
@@ -324,6 +347,7 @@ class StallPainter extends CustomPainter {
     }
     _queue();
     _warmGuests();
+    if (day.seats.any((c) => c != null)) _warmMeal();
     final seats = _seats;
     for (var i = 0; i < seats.length; i++) {
       final c = seats[i];
@@ -654,12 +678,14 @@ class StallPainter extends CustomPainter {
   }
 
   /// 천천히 퍼지며 사라지는 김.
-  void _steam(double x, double y, [double size = 1]) {
-    for (var i = 0; i < 4; i++) {
-      final k = (fx.t * .45 + i / 4) % 1;
+  void _steam(double x, double y, [double size = 1, int puffs = 4]) {
+    for (var i = 0; i < puffs; i++) {
+      final k = (fx.t * .45 + i / puffs) % 1;
       _glow(
         Offset(
-          x + (i - 1.5) * 4 * size + math.sin(fx.t * 1.5 + i * 2) * 2,
+          x +
+              (i - (puffs - 1) / 2) * 4 * size +
+              math.sin(fx.t * 1.5 + i * 2) * 2,
           y - k * 17 * size,
         ),
         (3 + k * 5) * size,

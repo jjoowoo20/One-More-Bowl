@@ -59,6 +59,7 @@ class _StallScreenState extends State<StallScreen>
   void initState() {
     super.initState();
     Portraits.load();
+    StallPainter.loadLetters();
     PaintingBinding.instance.systemFonts.addListener(StallPainter.forgetText);
     // 다른 탭이나 창으로 가면 음악도 쉰다.
     _life = AppLifecycleListener(onHide: _fx.sound.hush);
