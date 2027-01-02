@@ -19,6 +19,7 @@ import 'portraits.dart';
 
 part 'stall_boss.dart';
 part 'stall_decor.dart';
+part 'stall_eating.dart';
 part 'stall_guests.dart';
 part 'stall_people.dart';
 part 'stall_snack.dart';
@@ -149,6 +150,11 @@ class StallPainter extends CustomPainter {
       t.dispose();
     }
     _texts.clear();
+    _baked.keys
+        .whereType<(String, String)>()
+        .where((k) => k.$1 == 'word')
+        .toList()
+        .forEach(_drop);
   }
 
   static void _drop(Object key) {
@@ -317,6 +323,7 @@ class StallPainter extends CustomPainter {
       _c.restore();
     }
     _queue();
+    _warmGuests();
     final seats = _seats;
     for (var i = 0; i < seats.length; i++) {
       final c = seats[i];
@@ -372,6 +379,10 @@ class StallPainter extends CustomPainter {
       _counterBase,
     );
     if (game.stage != Stage.title) _luckyCat(Stall.catX(day.seats.length));
+    for (var i = 0; i < day.seats.length; i++) {
+      final c = day.seats[i];
+      if (c != null) _meal(c, Stall.seatX(i, day.seats.length));
+    }
     _counter();
     _embers();
     _targets();

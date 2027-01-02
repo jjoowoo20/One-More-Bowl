@@ -55,15 +55,13 @@ extension _Boss on StallPainter {
       };
       _c.save();
       _c.scale(1 + bite, 1 - bite);
-      _photo(
-        image,
-        Rect.fromLTWH(
-          -image.width * k / 2,
-          -rest * k,
-          image.width * k,
-          image.height * k,
-        ),
+      final at = Rect.fromLTWH(
+        -image.width * k / 2,
+        -rest * k,
+        image.width * k,
+        image.height * k,
       );
+      _sprite(('boss', f.food), at, () => _photo(image, at));
       _c.restore();
     }
     if (mood == _Mood.angry) _vein(const Offset(40, -72));

@@ -43,6 +43,30 @@ extension _Guests on StallPainter {
 
   /// 손님 한 명. 그림이 아직이면 아무것도 안 그린다.
   void _guest(Guest g, {required bool angry}) {
+    if (!Portraits.images.containsKey(g.cut ? 'guests' : g.name)) return;
+    // 오려 내고 줄이는 일은 한 번만 하고, 다음부터는 구운 것을 찍는다.
+    _sprite(
+      ('guest', g.name),
+      const Rect.fromLTRB(-56, 42, 56, 121),
+      () => _guestRaw(g),
+    );
+    if (angry) _puff();
+  }
+
+  /// 줄 선 손님을 한 프레임에 한 명씩 미리 구워 앉을 때 끊기지 않게 한다.
+  void _warmGuests() {
+    for (final c in _waiting) {
+      final g = _of(c);
+      if (StallPainter._baked.containsKey(('guest', g.name))) continue;
+      _c.save();
+      _c.clipRect(Rect.zero);
+      _guest(g, angry: false);
+      _c.restore();
+      return;
+    }
+  }
+
+  void _guestRaw(Guest g) {
     if (g.cut) {
       _cutout(g);
     } else if (Portraits.images[g.name] case final image?) {
@@ -60,7 +84,6 @@ extension _Guests on StallPainter {
         ),
       );
     }
-    if (angry) _puff();
   }
 
   static const _cutScale = .31, _cutFloor = 111.4;
@@ -78,8 +101,34 @@ extension _Guests on StallPainter {
       path,
       _line(const Color(0xB8FFF4F0), 5)..strokeJoin = StrokeJoin.round,
     );
-    _c.clipPath(path);
     final r = path.getBounds();
+    final row = g.floor - 7;
+    // 올라와 앉으면 드러나는 아랫도리. 바로 위를 뒤집어 잇는다.
+    final fold = Rect.fromLTRB(r.left, row - 34, r.right, row + .5);
+    _c.save();
+    _c.translate(0, row * 2);
+    _c.scale(1, -1);
+    _c.clipRect(fold);
+    _c.clipPath(path);
+    _c.drawImageRect(
+      image,
+      fold,
+      fold,
+      Paint()..filterQuality = FilterQuality.medium,
+    );
+    // 조리대에 가까울수록 그늘진다.
+    _c.drawRect(
+      fold,
+      Paint()
+        ..shader = ui.Gradient.linear(
+          Offset(0, row),
+          Offset(0, row - 24),
+          const [Color(0x00201038), Color(0xE0201038)],
+        ),
+    );
+    _c.restore();
+    _c.clipRect(Rect.fromLTRB(r.left - 4, r.top - 4, r.right + 4, row + .5));
+    _c.clipPath(path);
     _c.drawImageRect(
       image,
       r,
